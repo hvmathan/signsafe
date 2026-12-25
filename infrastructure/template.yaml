@@ -1,0 +1,164 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: SignSafe serverless backend — API Gateway, Lambdas, SQS, S3, DynamoDB
+
+Parameters:
+  SarvamApiKey:
+    Type: String
+    NoEcho: true
+    Description: Sarvam AI API subscription key
+  SarvamTtsModel:
+    Type: String
+    Default: bulbul:v3
+    Description: TTS model id. Defaults to Sarvam's latest TTS model.
+  StageName:
+    Type: String
+    Default: dev
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 180
+    MemorySize: 1024
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        DOCUMENTS_BUCKET: !Ref DocumentsBucket
+        DOCUMENTS_TABLE: !Ref DocumentsTable
+        AUDIO_QUEUE_URL: !Ref AudioQueue
+        SARVAM_API_KEY: !Ref SarvamApiKey
+        SARVAM_API_BASE_URL: https://api.sarvam.ai
+        SARVAM_CHAT_MODEL: sarvam-105b
+        SARVAM_VISION_MODEL: sarvam-vision
+        SARVAM_PRISM_MODEL: sarvam-prism
+        SARVAM_TTS_MODEL: !Ref SarvamTtsModel
+        SARVAM_TTS_SPEAKER: shubh
+        SARVAM_STT_MODEL: saaras:v4
+        SARVAM_TRANSLATE_MODEL: mayura:v1
+        LOG_LEVEL: INFO
+  Api:
+    Cors:
+      AllowMethods: "'GET,POST,OPTIONS'"
+      AllowHeaders: "'Content-Type,Authorization'"
+      AllowOrigin: "'*'"
+
+Resources:
+  DocumentsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders: ["*"]
+            AllowedMethods: [GET, PUT, POST, HEAD]
+            AllowedOrigins: ["*"]
+            MaxAge: 3000
+
+  DocumentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: document_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: document_id
+          KeyType: HASH
+
+  AudioDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  AudioQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt AudioDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  AnalyzeDocumentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub signsafe-analyze-${StageName}
+      CodeUri: ../backend/
+      Handler: handlers.analyze_document.lambda_handler
+      Description: Parse a PDF, analyse hidden charges, and store the report
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DocumentsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DocumentsTable
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt AudioQueue.QueueName
+      Events:
+        CreateDocument:
+          Type: Api
+          Properties:
+            Path: /documents
+            Method: POST
+        GetDocument:
+          Type: Api
+          Properties:
+            Path: /documents/{document_id}
+            Method: GET
+
+  GenerateAudioFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub signsafe-audio-${StageName}
+      CodeUri: ../backend/
+      Handler: handlers.generate_audio.lambda_handler
+      Description: Chunk warnings, synthesize speech, and save clips to S3
+      Timeout: 180
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DocumentsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DocumentsTable
+      Events:
+        AudioJobs:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt AudioQueue.Arn
+            BatchSize: 1
+
+  VoiceQaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub signsafe-voice-qa-${StageName}
+      CodeUri: ../backend/
+      Handler: handlers.voice_qa.lambda_handler
+      Description: Transcribe a voice question and answer from the stored report
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DocumentsBucket
+        - DynamoDBReadPolicy:
+            TableName: !Ref DocumentsTable
+      Events:
+        VoiceQa:
+          Type: Api
+          Properties:
+            Path: /voice-qa
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway base URL
+    Value: !Sub https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod
+  DocumentsBucketName:
+    Value: !Ref DocumentsBucket
+  DocumentsTableName:
+    Value: !Ref DocumentsTable
+  AudioQueueUrl:
+    Value: !Ref AudioQueue
