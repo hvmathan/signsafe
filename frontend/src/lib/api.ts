@@ -85,6 +85,7 @@ export async function askQuestion(input: {
   persona: PersonaId;
   analysis: AnalysisReport;
   excerpt: string;
+  sampleId?: string;
 }): Promise<QaResponse> {
   const response = await fetch("/api/qa", {
     method: "POST",
@@ -99,6 +100,7 @@ export async function askQuestion(input: {
       persona: input.persona,
       analysis: input.analysis,
       excerpt: input.excerpt,
+      sample_id: input.sampleId,
       speak_answer: true,
     }),
   });

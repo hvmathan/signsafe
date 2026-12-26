@@ -143,14 +143,11 @@ export async function translateText(
   if (!text.trim() || target === source || target === "en-IN" && source === "en-IN") {
     return text;
   }
-  const language = getLanguage(target);
-  const model = language.mayura
-    ? process.env.SARVAM_TRANSLATE_MODEL || "mayura:v1"
-    : "sarvam-translate:v1";
-  const snippet = text.slice(0, language.mayura ? 1000 : 2000);
+  const model = process.env.SARVAM_TRANSLATE_MODEL || "mayura:v1";
+  const snippet = text.slice(0, 1000);
   const data = await postJson<{ translated_text?: string }>("/translate", {
     input: snippet,
-    source_language_code: language.mayura ? source : source === "auto" ? "en-IN" : source,
+    source_language_code: source,
     target_language_code: target,
     model,
     mode: "formal",
@@ -193,9 +190,7 @@ export async function synthesizeSpeech(input: {
   return {
     clips,
     spokenLanguage,
-    note: language.tts
-      ? undefined
-      : "Assamese speech is not available on Sarvam TTS, so the warning is spoken in Hindi.",
+    note: undefined,
   };
 }
 

@@ -23,7 +23,7 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 1. Accepts a real PDF upload, pasted contract text, or one of three one-click Indian sample documents.
 2. Flags hidden fees, bundled products, auto-renewals, and signature boxes that can be skipped or questioned.
 3. Shows a structured risk report: verdict badge (`DON'T SIGN YET` / `WATCH OUT` / `SAFE`), estimated hidden cost in ₹, clause citations, signature-box checklist, and a draft pushback email.
-4. Speaks an urgent warning in the selected language and persona.
+4. Speaks an urgent warning in English, Tamil, Telugu, or Hindi, with a choice of persona.
 5. Answers follow-up questions by voice or text, grounded in the analysed document.
 
 ### One-click samples
@@ -34,24 +34,16 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 
 ## Supported languages
 
-SignSafe enumerates **11 Indian languages + English** in the frontend, backend client, and this README:
+SignSafe focuses on **4 languages** in the frontend, backend client, and this README:
 
 | Language | Code | Speech | Translation |
 | --- | --- | --- | --- |
-| Hindi | `hi-IN` | Yes | Mayura |
+| English | `en-IN` | Yes | Mayura |
 | Tamil | `ta-IN` | Yes | Mayura |
 | Telugu | `te-IN` | Yes | Mayura |
-| Kannada | `kn-IN` | Yes | Mayura |
-| Malayalam | `ml-IN` | Yes | Mayura |
-| Bengali | `bn-IN` | Yes | Mayura |
-| Gujarati | `gu-IN` | Yes | Mayura |
-| Marathi | `mr-IN` | Yes | Mayura |
-| Punjabi | `pa-IN` | Yes | Mayura |
-| Odia | `od-IN` | Yes | Mayura |
-| Assamese | `as-IN` | Hindi fallback | Sarvam Translate |
-| English | `en-IN` | Yes | Mayura |
+| Hindi | `hi-IN` | Yes | Mayura |
 
-Assamese (`as-IN`) is included for text translation where supported. Sarvam TTS does not currently speak Assamese, so spoken warnings fall back to Hindi while the on-screen warning stays in Assamese.
+Warnings, Q&A, and the language selector stay in these four languages so the demo remains focused. Tamil, Telugu, and Hindi sample warnings are written in native script.
 
 ## Architecture
 
@@ -82,7 +74,7 @@ When `SARVAM_API_KEY` is set, the routes call:
 
 - Sarvam 105B ` /chat/completions` for analysis and answers
 - Sarvam Prism for clause risk scoring
-- Mayura `/translate` (Sarvam Translate for Assamese)
+- Mayura `/translate`
 - Sarvam's latest TTS model via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
 - Saaras `/speech-to-text` for voice questions
 
@@ -152,7 +144,7 @@ sam build -t infrastructure/template.yaml
 | Day | Date | Focus |
 | --- | --- | --- |
 | Day 1 | 25 Dec | Repository scaffold, Sarvam client, SAM template, UI shell |
-| Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, multilingual audio, Q&A, demo mode |
+| Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, English/Tamil/Telugu/Hindi audio, Q&A, demo mode |
 | Day 3 | 27 Dec | Deeper live Document AI parse, persistence, and longer PDF handling |
 | Day 4 | 28–30 Dec | End-to-end demo in Indian languages, polish, and submission |
 

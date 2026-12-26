@@ -43,7 +43,7 @@ function speakInBrowser(text: string, language: LanguageCode) {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = language === "as-IN" ? "hi-IN" : language;
+  utterance.lang = language;
   utterance.rate = 1;
   window.speechSynthesis.speak(utterance);
 }
@@ -186,6 +186,7 @@ export default function HomePage() {
         persona,
         analysis: record.analysis,
         excerpt: record.excerpt,
+        sampleId: record.sample_id,
       });
       setAnswer(result.answer);
       setCitations(result.citations);
@@ -217,7 +218,7 @@ export default function HomePage() {
 
     if (!live && SpeechRecognitionCtor) {
       const recognition = new SpeechRecognitionCtor();
-      recognition.lang = language === "as-IN" ? "hi-IN" : language;
+      recognition.lang = language;
       recognition.interimResults = false;
       recognition.onresult = (event: SpeechRecognitionEvent) => {
         const transcript = event.results[0]?.[0]?.transcript || "";
@@ -261,6 +262,7 @@ export default function HomePage() {
           persona,
           analysis: record.analysis,
           excerpt: record.excerpt,
+          sampleId: record.sample_id,
         });
         setQuestion(result.transcript);
         setAnswer(result.answer);
@@ -306,7 +308,7 @@ export default function HomePage() {
           <p className="mt-3 max-w-2xl text-base leading-7 text-slate-700">
             Scan a bank kit, insurance renewal, or lease. SignSafe flags hidden charges,
             bundled products, and signature boxes you can skip — then warns you out loud
-            in 11 Indian languages and English.
+            in English, Tamil, Telugu, and Hindi.
           </p>
         </div>
         {record && (
@@ -493,7 +495,7 @@ export default function HomePage() {
           <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold">Spoken warning</h2>
             <p className="mt-1 text-sm text-slate-600">
-              11 Indian languages + English. Assamese text is supported; speech falls back to Hindi.
+              English, Tamil, Telugu, and Hindi.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-medium">

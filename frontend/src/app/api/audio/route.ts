@@ -59,9 +59,7 @@ export async function POST(request: Request) {
       audio_clips: [],
       mime_type: null,
       fallback: "speechSynthesis",
-      note: languageInfo.tts
-        ? "Interactive Demo Mode uses the browser voice. Add SARVAM_API_KEY for Sarvam speech."
-        : "Assamese speech is not available on Sarvam TTS. Demo playback uses a Hindi fallback voice.",
+      note: "Interactive Demo Mode uses the browser voice. Add SARVAM_API_KEY for Sarvam speech.",
     };
     return Response.json(body);
   }

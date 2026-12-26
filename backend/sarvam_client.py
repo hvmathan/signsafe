@@ -31,20 +31,12 @@ TERMINAL_DOC_STATUSES = {"completed", "partially_completed", "failed", "rejected
 
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।؟])\s+|\n+")
 
-# 11 Indian languages + English. Assamese is included for text translation.
+# SignSafe demo languages: English, Tamil, Telugu, and Hindi.
 SUPPORTED_LANGUAGES = (
     {"code": "en-IN", "name": "English", "indian": False, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "hi-IN", "name": "Hindi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
     {"code": "ta-IN", "name": "Tamil", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
     {"code": "te-IN", "name": "Telugu", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "kn-IN", "name": "Kannada", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "ml-IN", "name": "Malayalam", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "bn-IN", "name": "Bengali", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "gu-IN", "name": "Gujarati", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "mr-IN", "name": "Marathi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "pa-IN", "name": "Punjabi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "od-IN", "name": "Odia", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "as-IN", "name": "Assamese", "indian": True, "tts": False, "mayura": False, "translate": True, "stt": True},
+    {"code": "hi-IN", "name": "Hindi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
 )
 
 TTS_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["tts"]}
@@ -53,18 +45,16 @@ MAYURA_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["m
 
 
 def speech_language(language: str) -> str:
-    """Return a TTS language code. Assamese falls back to Hindi for speech."""
+    """Return a TTS language code for English, Tamil, Telugu, or Hindi."""
     if language in TTS_LANGUAGE_CODES:
         return language
-    if language == "as-IN":
-        return "hi-IN"
     return "hi-IN"
 
 
 def translate_model_for(language: str) -> str:
     if language in MAYURA_LANGUAGE_CODES:
         return os.environ.get("SARVAM_TRANSLATE_MODEL", "mayura:v1")
-    return "sarvam-translate:v1"
+    return os.environ.get("SARVAM_TRANSLATE_MODEL", "mayura:v1")
 
 
 class SarvamClientError(RuntimeError):

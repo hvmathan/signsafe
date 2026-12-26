@@ -15,7 +15,7 @@ import {
   transcribeAudio,
   translateText,
 } from "@/lib/sarvam";
-import type { AnalysisReport, PersonaId, QaResponse } from "@/lib/types";
+import type { AnalysisReport, PersonaId, QaResponse, SampleId } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -46,6 +46,12 @@ export async function POST(request: Request) {
   const documentId =
     typeof payload.document_id === "string" ? payload.document_id.slice(0, 80) : "local";
   const excerpt = typeof payload.excerpt === "string" ? payload.excerpt.slice(0, 20000) : "";
+  const sampleId =
+    payload.sample_id === "salary-kit" ||
+    payload.sample_id === "health-renewal" ||
+    payload.sample_id === "bengaluru-rent"
+      ? (payload.sample_id as SampleId)
+      : undefined;
   const persona: PersonaId =
     payload.persona === "strict-parent" || payload.persona === "hype-commentator"
       ? payload.persona
@@ -90,12 +96,12 @@ export async function POST(request: Request) {
         answer = await answerWithSarvam({ question: transcript, analysis, excerpt, language });
         mode = "live";
       } catch {
-        const demo = demoAnswerQuestion(transcript, analysis, language);
+        const demo = demoAnswerQuestion(transcript, analysis, language, sampleId);
         answer = demo.answer;
         citations = demo.citations;
       }
     } else {
-      const demo = demoAnswerQuestion(transcript, analysis, language);
+      const demo = demoAnswerQuestion(transcript, analysis, language, sampleId);
       answer = demo.answer;
       citations = demo.citations;
     }
