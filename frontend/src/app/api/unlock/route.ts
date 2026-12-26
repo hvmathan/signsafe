@@ -11,7 +11,7 @@ import { enforceUnlockLimit, tooManyRequests } from "@/lib/rate-limit";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const limited = enforceUnlockLimit(clientKey(request));
+  const limited = await enforceUnlockLimit(clientKey(request));
   if (!limited.ok) {
     return tooManyRequests(limited.retryAfter, "Too many unlock attempts. Please wait.");
   }

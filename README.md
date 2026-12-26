@@ -80,7 +80,7 @@ Public visitors stay in Demo Mode even if `SARVAM_API_KEY` is present. Live Sarv
 
 Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in English, Tamil, Telugu, and Hindi, answers Q&A, and plays audio with browser speech synthesis. It never calls Sarvam.
 
-The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls.
+The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls. Those counters live in the app database so they survive restarts.
 
 ## Repository layout
 

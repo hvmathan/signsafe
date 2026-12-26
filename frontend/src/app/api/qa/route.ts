@@ -28,7 +28,7 @@ const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
   const live = liveSarvamAllowed(request);
-  const limited = enforceRequestLimits({
+  const limited = await enforceRequestLimits({
     ip: clientKey(request),
     route: "qa",
     live,

@@ -34,6 +34,8 @@ next-env.d.ts
 # Local rate-limit database
 frontend/.data/
 .data/
+frontend/.pglite/
+.pglite/
 
 # Environment and secrets
 .env

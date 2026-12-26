@@ -12,8 +12,8 @@ export class LiveCapError extends Error {
   }
 }
 
-function assertLiveBudget() {
-  const budget = consumeLiveDailyCall();
+async function assertLiveBudget() {
+  const budget = await consumeLiveDailyCall();
   if (!budget.ok) throw new LiveCapError(budget.retryAfter);
 }
 
@@ -43,7 +43,7 @@ function headers(json = true): HeadersInit {
 }
 
 async function postJson<T>(path: string, payload: unknown, timeoutMs = 60_000): Promise<T> {
-  assertLiveBudget();
+  await assertLiveBudget();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -221,7 +221,7 @@ export async function transcribeAudio(input: {
   form.set("mode", "transcribe");
   if (input.language) form.set("language_code", input.language);
 
-  assertLiveBudget();
+  await assertLiveBudget();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   try {

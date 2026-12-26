@@ -1,6 +1,4 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { sql } from "./db";
 
 export const LIVE_DAILY_CAP = 150;
 export const DEMO_IP_PER_MINUTE = 20;
@@ -12,112 +10,82 @@ export const UNLOCK_WINDOW_MS = 15 * 60 * 1000;
 
 type LimitResult = { ok: true } | { ok: false; retryAfter: number };
 
-let db: DatabaseSync | null = null;
-
-function dataDir(): string {
-  return process.env.SIGNSAFE_DATA_DIR || path.join(process.cwd(), ".data");
+async function prune(now: number) {
+  await sql("DELETE FROM rate_hits WHERE ts < $1", [now - 24 * 60 * 60 * 1000]);
 }
 
-function database(): DatabaseSync {
-  if (db) return db;
-  mkdirSync(dataDir(), { recursive: true });
-  db = new DatabaseSync(path.join(dataDir(), "rate-limit.sqlite"));
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS hits (
-      bucket TEXT NOT NULL,
-      ts INTEGER NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS hits_bucket_ts ON hits (bucket, ts);
-    CREATE TABLE IF NOT EXISTS daily (
-      day TEXT PRIMARY KEY,
-      count INTEGER NOT NULL
-    );
-  `);
-  return db;
+async function countSince(bucket: string, since: number): Promise<number> {
+  const rows = await sql<{ n: string | number }>(
+    "SELECT COUNT(*) AS n FROM rate_hits WHERE bucket = $1 AND ts >= $2",
+    [bucket, since],
+  );
+  return Number(rows[0]?.n || 0);
 }
 
-function prune(now: number) {
-  database().prepare("DELETE FROM hits WHERE ts < ?").run(now - 24 * 60 * 60 * 1000);
+async function oldestSince(bucket: string, since: number): Promise<number | null> {
+  const rows = await sql<{ ts: string | number | null }>(
+    "SELECT MIN(ts) AS ts FROM rate_hits WHERE bucket = $1 AND ts >= $2",
+    [bucket, since],
+  );
+  return rows[0]?.ts == null ? null : Number(rows[0].ts);
 }
 
-function countSince(bucket: string, since: number): number {
-  const row = database()
-    .prepare("SELECT COUNT(*) AS n FROM hits WHERE bucket = ? AND ts >= ?")
-    .get(bucket, since) as { n: number };
-  return Number(row?.n || 0);
+async function record(bucket: string, now: number) {
+  await sql("INSERT INTO rate_hits (bucket, ts) VALUES ($1, $2)", [bucket, now]);
 }
 
-function oldestSince(bucket: string, since: number): number | null {
-  const row = database()
-    .prepare("SELECT MIN(ts) AS ts FROM hits WHERE bucket = ? AND ts >= ?")
-    .get(bucket, since) as { ts: number | null };
-  return row?.ts ?? null;
-}
-
-function record(bucket: string, now: number) {
-  database().prepare("INSERT INTO hits (bucket, ts) VALUES (?, ?)").run(bucket, now);
-}
-
-function slidingLimit(bucket: string, limit: number, windowMs: number, now: number): LimitResult {
+async function slidingLimit(
+  bucket: string,
+  limit: number,
+  windowMs: number,
+  now: number,
+): Promise<LimitResult> {
   const since = now - windowMs;
-  const used = countSince(bucket, since);
+  const used = await countSince(bucket, since);
   if (used >= limit) {
-    const oldest = oldestSince(bucket, since) ?? now;
+    const oldest = (await oldestSince(bucket, since)) ?? now;
     return { ok: false, retryAfter: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)) };
   }
-  record(bucket, now);
+  await record(bucket, now);
   return { ok: true };
 }
 
-export function enforceRequestLimits(input: {
+export async function enforceRequestLimits(input: {
   ip: string;
   route: string;
   live: boolean;
-}): LimitResult {
+}): Promise<LimitResult> {
   const now = Date.now();
-  prune(now);
+  await prune(now);
   const minute = input.live ? LIVE_IP_PER_MINUTE : DEMO_IP_PER_MINUTE;
   const hour = input.live ? LIVE_IP_PER_HOUR : DEMO_IP_PER_HOUR;
   const prefix = `${input.live ? "live" : "demo"}:${input.route}:${input.ip}`;
 
-  const perMinute = slidingLimit(`${prefix}:m`, minute, 60_000, now);
+  const perMinute = await slidingLimit(`${prefix}:m`, minute, 60_000, now);
   if (!perMinute.ok) return perMinute;
-  const perHour = slidingLimit(`${prefix}:h`, hour, 60 * 60_000, now);
-  if (!perHour.ok) return perHour;
-  return { ok: true };
+  return slidingLimit(`${prefix}:h`, hour, 60 * 60_000, now);
 }
 
-export function enforceUnlockLimit(ip: string): LimitResult {
+export async function enforceUnlockLimit(ip: string): Promise<LimitResult> {
   const now = Date.now();
-  prune(now);
+  await prune(now);
   return slidingLimit(`unlock:${ip}`, UNLOCK_IP_PER_WINDOW, UNLOCK_WINDOW_MS, now);
 }
 
-export function consumeLiveDailyCall(): LimitResult {
+export async function consumeLiveDailyCall(): Promise<LimitResult> {
   const day = new Date().toISOString().slice(0, 10);
-  const store = database();
-  store.exec("BEGIN IMMEDIATE");
-  try {
-    const row = store.prepare("SELECT count FROM daily WHERE day = ?").get(day) as
-      | { count: number }
-      | undefined;
-    const count = Number(row?.count || 0);
-    if (count >= LIVE_DAILY_CAP) {
-      store.exec("ROLLBACK");
-      const tomorrow = Date.parse(`${day}T00:00:00.000Z`) + 24 * 60 * 60 * 1000;
-      return { ok: false, retryAfter: Math.max(1, Math.ceil((tomorrow - Date.now()) / 1000)) };
-    }
-    store
-      .prepare(
-        "INSERT INTO daily (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1",
-      )
-      .run(day);
-    store.exec("COMMIT");
-    return { ok: true };
-  } catch (error) {
-    store.exec("ROLLBACK");
-    throw error;
+  const rows = await sql<{ count: number }>(
+    `INSERT INTO live_daily (day, count) VALUES ($1, 1)
+     ON CONFLICT (day) DO UPDATE SET count = live_daily.count + 1
+     WHERE live_daily.count < $2
+     RETURNING count`,
+    [day, LIVE_DAILY_CAP],
+  );
+  if (!rows.length) {
+    const tomorrow = Date.parse(`${day}T00:00:00.000Z`) + 24 * 60 * 60 * 1000;
+    return { ok: false, retryAfter: Math.max(1, Math.ceil((tomorrow - Date.now()) / 1000)) };
   }
+  return { ok: true };
 }
 
 export function tooManyRequests(retryAfter: number, message: string) {
