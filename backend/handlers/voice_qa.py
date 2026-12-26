@@ -14,7 +14,7 @@ from aws_utils import (
     safe_client_error,
     upload_bytes,
 )
-from sarvam_client import SarvamClient, chunk_text_for_tts
+from sarvam_client import SarvamClient, chunk_text_for_tts, speech_language
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
@@ -83,7 +83,7 @@ def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         audio_clips = []
         if payload.get("speak_answer", True):
             for index, chunk in enumerate(chunk_text_for_tts(spoken_answer)):
-                audio = client.synthesize_speech(chunk, language_code=_tts_language(language))
+                audio = client.synthesize_speech(chunk, language_code=speech_language(language))
                 key = f"audio/{document_id}/qa-{index:02d}.wav"
                 upload_bytes(key, audio, "audio/wav")
                 audio_clips.append(
@@ -119,18 +119,3 @@ def _read_audio(payload: dict[str, Any]) -> bytes | None:
     return None
 
 
-def _tts_language(language: str) -> str:
-    supported = {
-        "en-IN",
-        "hi-IN",
-        "bn-IN",
-        "gu-IN",
-        "kn-IN",
-        "ml-IN",
-        "mr-IN",
-        "od-IN",
-        "pa-IN",
-        "ta-IN",
-        "te-IN",
-    }
-    return language if language in supported else "hi-IN"

@@ -31,6 +31,41 @@ TERMINAL_DOC_STATUSES = {"completed", "partially_completed", "failed", "rejected
 
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।؟])\s+|\n+")
 
+# 11 Indian languages + English. Assamese is included for text translation.
+SUPPORTED_LANGUAGES = (
+    {"code": "en-IN", "name": "English", "indian": False, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "hi-IN", "name": "Hindi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "ta-IN", "name": "Tamil", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "te-IN", "name": "Telugu", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "kn-IN", "name": "Kannada", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "ml-IN", "name": "Malayalam", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "bn-IN", "name": "Bengali", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "gu-IN", "name": "Gujarati", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "mr-IN", "name": "Marathi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "pa-IN", "name": "Punjabi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "od-IN", "name": "Odia", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "as-IN", "name": "Assamese", "indian": True, "tts": False, "mayura": False, "translate": True, "stt": True},
+)
+
+TTS_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["tts"]}
+TRANSLATE_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["translate"]}
+MAYURA_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["mayura"]}
+
+
+def speech_language(language: str) -> str:
+    """Return a TTS language code. Assamese falls back to Hindi for speech."""
+    if language in TTS_LANGUAGE_CODES:
+        return language
+    if language == "as-IN":
+        return "hi-IN"
+    return "hi-IN"
+
+
+def translate_model_for(language: str) -> str:
+    if language in MAYURA_LANGUAGE_CODES:
+        return os.environ.get("SARVAM_TRANSLATE_MODEL", "mayura:v1")
+    return "sarvam-translate:v1"
+
 
 class SarvamClientError(RuntimeError):
     """Raised when a Sarvam API call fails or returns unusable output."""
@@ -546,14 +581,18 @@ Document:
         source_language_code: str = "auto",
     ) -> str:
         """Translate short text with Mayura."""
-        snippet = text[:MAYURA_MAX_CHARS]
+        model = translate_model_for(target_language_code)
+        max_chars = MAYURA_MAX_CHARS if target_language_code in MAYURA_LANGUAGE_CODES else 2000
+        snippet = text[:max_chars]
+        if target_language_code not in MAYURA_LANGUAGE_CODES and source_language_code == "auto":
+            source_language_code = "en-IN"
         if self._sdk is not None:
             try:
                 response = self._sdk.text.translate(
                     input=snippet,
                     source_language_code=source_language_code,
                     target_language_code=target_language_code,
-                    model=self.translate_model,
+                    model=model,
                     mode="formal",
                 )
                 return getattr(response, "translated_text", "") or snippet
@@ -562,6 +601,7 @@ Document:
                     input=snippet,
                     source_language_code=source_language_code,
                     target_language_code=target_language_code,
+                    model=model,
                 )
                 return getattr(response, "translated_text", "") or snippet
             except Exception as exc:  # noqa: BLE001
@@ -573,7 +613,7 @@ Document:
                 "input": snippet,
                 "source_language_code": source_language_code,
                 "target_language_code": target_language_code,
-                "model": self.translate_model,
+                "model": model,
                 "mode": "formal",
             },
         )

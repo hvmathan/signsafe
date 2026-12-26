@@ -1,61 +1,13 @@
-export type RiskLevel = "low" | "medium" | "high" | "critical";
-
-export type HiddenFee = {
-  name?: string;
-  amount?: string;
-  clause?: string;
-  why_it_matters?: string;
-};
-
-export type BundledProduct = {
-  name?: string;
-  clause?: string;
-  opt_out?: string;
-};
-
-export type SignatureBox = {
-  label?: string;
-  page?: number;
-  required?: boolean;
-  can_skip?: boolean;
-  warning?: string;
-};
-
-export type AnalysisReport = {
-  risk_level?: RiskLevel | string;
-  summary?: string;
-  hidden_fees?: HiddenFee[];
-  bundled_products?: BundledProduct[];
-  signature_boxes?: SignatureBox[];
-  risky_clauses?: { title?: string; text?: string; risk?: string }[];
-  warnings_for_speech?: string[];
-  pushback_email?: { subject?: string; body?: string };
-};
-
-export type DocumentRecord = {
-  document_id: string;
-  status: string;
-  filename?: string;
-  language?: string;
-  analysis?: AnalysisReport;
-  audio_status?: string;
-  audio_clips?: { index: number; key: string; text?: string }[];
-  error?: string;
-};
-
-export type VoiceQaResponse = {
-  document_id: string;
-  transcript: string;
-  answer: string;
-  spoken_answer?: string;
-  audio_base64?: string | null;
-};
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
-
-export function apiConfigured(): boolean {
-  return Boolean(API_URL);
-}
+import type {
+  AnalysisReport,
+  AnalyzeResponse,
+  AudioResponse,
+  PersonaId,
+  QaResponse,
+  SampleId,
+  StatusResponse,
+} from "./types";
+import type { LanguageCode } from "./languages";
 
 async function parseJson<T>(response: Response): Promise<T> {
   const data = (await response.json()) as T & { error?: string };
@@ -65,51 +17,90 @@ async function parseJson<T>(response: Response): Promise<T> {
   return data;
 }
 
-export async function analyzeDocument(input: {
-  file: File;
-  language: string;
-}): Promise<DocumentRecord> {
-  const buffer = await input.file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  bytes.forEach((value) => {
-    binary += String.fromCharCode(value);
-  });
+export async function getStatus(): Promise<StatusResponse> {
+  const response = await fetch("/api/status");
+  return parseJson<StatusResponse>(response);
+}
 
-  const response = await fetch(`${API_URL}/documents`, {
+export async function analyzeDocument(input: {
+  file?: File | null;
+  text?: string;
+  sampleId?: SampleId;
+  language: LanguageCode;
+}): Promise<AnalyzeResponse> {
+  let file_base64: string | undefined;
+  if (input.file) {
+    const buffer = await input.file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    bytes.forEach((value) => {
+      binary += String.fromCharCode(value);
+    });
+    file_base64 = btoa(binary);
+  }
+
+  const response = await fetch("/api/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      filename: input.file.name,
-      content_type: input.file.type || "application/pdf",
-      file_base64: btoa(binary),
+      filename: input.file?.name,
+      content_type: input.file?.type || "application/pdf",
+      file_base64,
+      text: input.text,
+      sample_id: input.sampleId,
       language: input.language,
     }),
   });
-  return parseJson<DocumentRecord>(response);
+  return parseJson<AnalyzeResponse>(response);
 }
 
-export async function getDocument(documentId: string): Promise<DocumentRecord> {
-  const response = await fetch(`${API_URL}/documents/${documentId}`);
-  return parseJson<DocumentRecord>(response);
+export async function generateAudio(input: {
+  text?: string;
+  analysis?: AnalysisReport;
+  sampleId?: SampleId;
+  language: LanguageCode;
+  persona: PersonaId;
+}): Promise<AudioResponse> {
+  const response = await fetch("/api/audio", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: input.text,
+      analysis: input.analysis,
+      sample_id: input.sampleId,
+      language: input.language,
+      persona: input.persona,
+    }),
+  });
+  return parseJson<AudioResponse>(response);
 }
 
-export async function askVoiceQuestion(input: {
+export async function askQuestion(input: {
   documentId: string;
   question?: string;
   audioBase64?: string;
-  language: string;
-}): Promise<VoiceQaResponse> {
-  const response = await fetch(`${API_URL}/voice-qa`, {
+  contentType?: string;
+  filename?: string;
+  language: LanguageCode;
+  persona: PersonaId;
+  analysis: AnalysisReport;
+  excerpt: string;
+}): Promise<QaResponse> {
+  const response = await fetch("/api/qa", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       document_id: input.documentId,
       question: input.question,
       audio_base64: input.audioBase64,
+      content_type: input.contentType,
+      filename: input.filename,
       language: input.language,
+      persona: input.persona,
+      analysis: input.analysis,
+      excerpt: input.excerpt,
       speak_answer: true,
     }),
   });
-  return parseJson<VoiceQaResponse>(response);
+  return parseJson<QaResponse>(response);
 }
