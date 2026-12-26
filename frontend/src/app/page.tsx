@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { analyzeDocument, askQuestion, generateAudio, getStatus } from "@/lib/api";
+import { analyzeDocument, askQuestion, generateAudio, getStatus, unlockLiveMode } from "@/lib/api";
 import { getUiCopy, localizeReport } from "@/lib/demo-i18n";
 import { LANGUAGES, type LanguageCode } from "@/lib/languages";
 import { PERSONAS } from "@/lib/personas";
@@ -74,6 +74,9 @@ export default function HomePage() {
   const [citations, setCitations] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [passcode, setPasscode] = useState("");
+  const [unlockError, setUnlockError] = useState<string | null>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -88,6 +91,7 @@ export default function HomePage() {
         setStatus({
           mode: "demo",
           live: false,
+          live_available: false,
           tts_model: "bulbul:v3",
           languages: LANGUAGES.map((item) => item.code),
         }),
@@ -289,15 +293,65 @@ export default function HomePage() {
     window.setTimeout(() => setCopied(false), 1600);
   }
 
+  async function onUnlock(event: FormEvent) {
+    event.preventDefault();
+    setUnlockError(null);
+    try {
+      await unlockLiveMode(passcode);
+      setPasscode("");
+      setUnlockOpen(false);
+      setStatus(await getStatus());
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : "Could not unlock live mode");
+    }
+  }
+
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <div
-        className={`mb-6 rounded-2xl px-4 py-3 text-sm ${
+        className={`mb-6 flex flex-col gap-3 rounded-2xl px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
           live ? "bg-leaf/10 text-leaf" : "bg-saffron/15 text-amber-950"
         }`}
       >
-        {live ? copy.liveBanner : copy.demoBanner}
+        <p>{live ? copy.liveBanner : copy.demoBanner}</p>
+        {status?.live_available && !live && (
+          <button
+            type="button"
+            onClick={() => setUnlockOpen((open) => !open)}
+            className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white"
+          >
+            Unlock Live Sarvam Mode
+          </button>
+        )}
       </div>
+      {unlockOpen && (
+        <form
+          onSubmit={onUnlock}
+          className="mb-6 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+        >
+          <p className="text-sm font-medium">Unlock Live Sarvam Mode</p>
+          <p className="mt-1 text-xs text-slate-600">
+            Public visitors stay in Demo Mode. Enter the server passcode to use live Sarvam calls.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="password"
+              autoComplete="off"
+              className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              value={passcode}
+              onChange={(event) => setPasscode(event.target.value)}
+              placeholder="Live access passcode"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-leaf px-4 py-2 text-sm font-semibold text-white"
+            >
+              Unlock
+            </button>
+          </div>
+          {unlockError && <p className="mt-2 text-sm text-red-700">{unlockError}</p>}
+        </form>
+      )}
 
       <header className="mb-8 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>

@@ -2,11 +2,11 @@
 
 **SignSafe** is a multilingual AI fine-print and hidden-charge detector for the Sarvam Year-End Hackathon (25–30 December 2026). It reads dense Indian paperwork, flags fees and clauses people usually miss, answers follow-up questions by voice, and speaks urgent warnings aloud.
 
-> Status: Day 2 working web app. The Next.js frontend runs end-to-end with server API routes, three Indian sample documents, a structured risk report, multilingual spoken warnings, and follow-up Q&A. When `SARVAM_API_KEY` is unset, the app runs in Interactive Demo Mode so judges can try the full flow immediately.
+> Status: Day 2 working web app. Public visitors always get Interactive Demo Mode. Live Sarvam calls run only after a server-verified unlock passcode, with durable rate limits and a daily spend cap.
 
 ## Live demo
 
-Live Demo URL: _pending public publish on Grok Build_
+Live Demo URL: https://signsafe.apps.grok.bot
 
 Until the public URL is confirmed, run the app locally with the instructions below. Demo Mode does not need a Sarvam key.
 
@@ -70,7 +70,7 @@ flowchart LR
   Audio --> Browser[Browser speech fallback]
 ```
 
-When `SARVAM_API_KEY` is set, the routes call:
+Public visitors stay in Demo Mode even if `SARVAM_API_KEY` is present. Live Sarvam calls require `SIGNSAFE_LIVE_PASSCODE` and an unlock through the UI, `x-signsafe-passcode`, or the HttpOnly session cookie. After unlock, the routes call:
 
 - Sarvam 105B ` /chat/completions` for analysis and answers
 - Sarvam Prism for clause risk scoring
@@ -78,7 +78,9 @@ When `SARVAM_API_KEY` is set, the routes call:
 - Sarvam's latest TTS model via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
 - Saaras `/speech-to-text` for voice questions
 
-When the key is not set, Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings across all supported languages, answers Q&A, and plays audio with browser speech synthesis.
+Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in English, Tamil, Telugu, and Hindi, answers Q&A, and plays audio with browser speech synthesis. It never calls Sarvam.
+
+The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls.
 
 ## Repository layout
 
@@ -111,7 +113,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode.
+Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode. To enable live mode locally, set both `SARVAM_API_KEY` and `SIGNSAFE_LIVE_PASSCODE`, then unlock from the UI.
 
 Production build:
 

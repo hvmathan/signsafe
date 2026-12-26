@@ -2,11 +2,25 @@ import { getLanguage, type LanguageCode } from "./languages";
 import { chunkTextForTts, TTS_TIMEOUT_MS } from "./chunk";
 import type { AnalysisReport, PersonaId } from "./types";
 import { getPersona } from "./personas";
+import { consumeLiveDailyCall } from "./rate-limit";
+
+export class LiveCapError extends Error {
+  retryAfter: number;
+  constructor(retryAfter: number) {
+    super("Daily live Sarvam cap reached");
+    this.retryAfter = retryAfter;
+  }
+}
+
+function assertLiveBudget() {
+  const budget = consumeLiveDailyCall();
+  if (!budget.ok) throw new LiveCapError(budget.retryAfter);
+}
 
 const BASE_URL = (process.env.SARVAM_API_BASE_URL || "https://api.sarvam.ai").replace(/\/$/, "");
 
 export function isLiveMode(): boolean {
-  return Boolean(process.env.SARVAM_API_KEY);
+  return Boolean(process.env.SARVAM_API_KEY && process.env.SIGNSAFE_LIVE_PASSCODE);
 }
 
 export function ttsModel(): string {
@@ -29,6 +43,7 @@ function headers(json = true): HeadersInit {
 }
 
 async function postJson<T>(path: string, payload: unknown, timeoutMs = 60_000): Promise<T> {
+  assertLiveBudget();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -206,6 +221,7 @@ export async function transcribeAudio(input: {
   form.set("mode", "transcribe");
   if (input.language) form.set("language_code", input.language);
 
+  assertLiveBudget();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60_000);
   try {

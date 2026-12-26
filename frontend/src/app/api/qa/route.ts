@@ -1,16 +1,20 @@
+import { asTrimmedString, PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { demoAnswerQuestion } from "@/lib/demo-i18n";
 import { isLanguageCode, type LanguageCode } from "@/lib/languages";
 import {
   clientKey,
   jsonError,
   MAX_AUDIO_BYTES,
+  MAX_EXCERPT_CHARS,
   MAX_QUESTION_CHARS,
-  rateLimit,
+  QA_MAX_BODY_BYTES,
 } from "@/lib/limits";
+import { liveSarvamAllowed } from "@/lib/passcode";
 import { decodeBase64 } from "@/lib/pdf";
+import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import {
   answerWithSarvam,
-  isLiveMode,
+  LiveCapError,
   synthesizeSpeech,
   transcribeAudio,
   translateText,
@@ -20,18 +24,26 @@ import type { AnalysisReport, PersonaId, QaResponse, SampleId } from "@/lib/type
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
+const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
+
 export async function POST(request: Request) {
-  const limited = rateLimit(`qa:${clientKey(request)}`, 30, 60_000);
+  const live = liveSarvamAllowed(request);
+  const limited = enforceRequestLimits({
+    ip: clientKey(request),
+    route: "qa",
+    live,
+  });
   if (!limited.ok) {
-    return jsonError("Too many questions. Please wait a moment.", 429, {
-      retry_after: limited.retryAfter,
-    });
+    return tooManyRequests(limited.retryAfter, "Too many questions. Please wait a moment.");
   }
 
   let payload: Record<string, unknown>;
   try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
+    payload = await readLimitedJson(request, QA_MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return jsonError("Payload too large", 413);
+    }
     return jsonError("Send JSON with a question and the current analysis.", 400);
   }
 
@@ -43,13 +55,10 @@ export async function POST(request: Request) {
   const language: LanguageCode = isLanguageCode(String(payload.language || ""))
     ? (payload.language as LanguageCode)
     : "en-IN";
-  const documentId =
-    typeof payload.document_id === "string" ? payload.document_id.slice(0, 80) : "local";
-  const excerpt = typeof payload.excerpt === "string" ? payload.excerpt.slice(0, 20000) : "";
+  const documentId = asTrimmedString(payload.document_id, 80) || "local";
+  const excerpt = typeof payload.excerpt === "string" ? payload.excerpt.slice(0, MAX_EXCERPT_CHARS) : "";
   const sampleId =
-    payload.sample_id === "salary-kit" ||
-    payload.sample_id === "health-renewal" ||
-    payload.sample_id === "bengaluru-rent"
+    typeof payload.sample_id === "string" && SAMPLE_IDS.has(payload.sample_id)
       ? (payload.sample_id as SampleId)
       : undefined;
   const persona: PersonaId =
@@ -64,11 +73,14 @@ export async function POST(request: Request) {
     }
 
     if (!transcript && typeof payload.audio_base64 === "string") {
+      if (payload.audio_base64.length > Math.ceil(MAX_AUDIO_BYTES * 1.4)) {
+        return jsonError("Audio clip is too large.", 413);
+      }
       const bytes = decodeBase64(payload.audio_base64);
       if (bytes.byteLength > MAX_AUDIO_BYTES) {
         return jsonError("Audio clip is too large.", 413);
       }
-      if (!isLiveMode()) {
+      if (!live) {
         return jsonError(
           "Demo Mode needs a text question or browser speech recognition. Type the question or use the mic in a browser that supports speech recognition.",
           400,
@@ -76,9 +88,8 @@ export async function POST(request: Request) {
       }
       transcript = await transcribeAudio({
         bytes,
-        filename: typeof payload.filename === "string" ? payload.filename : "question.webm",
-        contentType:
-          typeof payload.content_type === "string" ? payload.content_type : "audio/webm",
+        filename: asTrimmedString(payload.filename, 80) || "question.webm",
+        contentType: asTrimmedString(payload.content_type, 80) || "audio/webm",
         language,
       });
     }
@@ -91,11 +102,14 @@ export async function POST(request: Request) {
     let citations: string[] = analysis.risky_clauses?.slice(0, 3).map((clause) => clause.citation) || [];
     let mode: "demo" | "live" = "demo";
 
-    if (isLiveMode()) {
+    if (live) {
       try {
         answer = await answerWithSarvam({ question: transcript, analysis, excerpt, language });
         mode = "live";
-      } catch {
+      } catch (error) {
+        if (error instanceof LiveCapError) {
+          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        }
         const demo = demoAnswerQuestion(transcript, analysis, language, sampleId);
         answer = demo.answer;
         citations = demo.citations;
@@ -110,7 +124,10 @@ export async function POST(request: Request) {
     if (mode === "live" && language !== "en-IN") {
       try {
         spoken = await translateText(answer, language, "auto");
-      } catch {
+      } catch (error) {
+        if (error instanceof LiveCapError) {
+          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        }
         spoken = answer;
       }
     }
@@ -124,7 +141,10 @@ export async function POST(request: Request) {
           persona,
         });
         audioBase64 = synthesized.clips[0] || null;
-      } catch {
+      } catch (error) {
+        if (error instanceof LiveCapError) {
+          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        }
         audioBase64 = null;
       }
     }
@@ -141,6 +161,9 @@ export async function POST(request: Request) {
     };
     return Response.json(body);
   } catch (error) {
+    if (error instanceof LiveCapError) {
+      return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+    }
     const message = error instanceof Error ? error.message : "Question failed";
     return jsonError(message, 400);
   }

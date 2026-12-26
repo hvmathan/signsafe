@@ -107,6 +107,7 @@ export type QaResponse = {
 export type StatusResponse = {
   mode: Mode;
   live: boolean;
+  live_available: boolean;
   tts_model: string;
   languages: LanguageCode[];
 };

@@ -18,8 +18,18 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export async function getStatus(): Promise<StatusResponse> {
-  const response = await fetch("/api/status");
+  const response = await fetch("/api/status", { credentials: "include" });
   return parseJson<StatusResponse>(response);
+}
+
+export async function unlockLiveMode(passcode: string): Promise<{ ok: boolean; live: boolean }> {
+  const response = await fetch("/api/unlock", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ passcode }),
+  });
+  return parseJson<{ ok: boolean; live: boolean }>(response);
 }
 
 export async function analyzeDocument(input: {
@@ -41,6 +51,7 @@ export async function analyzeDocument(input: {
 
   const response = await fetch("/api/analyze", {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       filename: input.file?.name,
@@ -63,6 +74,7 @@ export async function generateAudio(input: {
 }): Promise<AudioResponse> {
   const response = await fetch("/api/audio", {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       text: input.text,
@@ -89,6 +101,7 @@ export async function askQuestion(input: {
 }): Promise<QaResponse> {
   const response = await fetch("/api/qa", {
     method: "POST",
+    credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       document_id: input.documentId,
