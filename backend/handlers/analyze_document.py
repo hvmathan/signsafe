@@ -19,7 +19,7 @@ from aws_utils import (
     upload_bytes,
     utc_now,
 )
-from sarvam_client import SarvamClient, SarvamClientError
+from sarvam_client import SarvamClient, SarvamClientError, speech_language
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
@@ -111,7 +111,7 @@ def _analyze_document(payload: dict[str, Any]) -> dict[str, Any]:
             enqueue_audio_job(
                 {
                     "document_id": document_id,
-                    "language_code": _speech_language(language),
+                    "language_code": speech_language(language),
                     "warnings": warnings,
                 }
             )
@@ -145,23 +145,6 @@ def _score_clauses(client: SarvamClient, analysis: dict[str, Any]) -> list[dict[
         except Exception as exc:  # noqa: BLE001
             logger.warning("Prism scoring skipped for a clause: %s", exc)
     return scores
-
-
-def _speech_language(language: str) -> str:
-    mapping = {
-        "en-IN": "en-IN",
-        "hi-IN": "hi-IN",
-        "ta-IN": "ta-IN",
-        "te-IN": "te-IN",
-        "bn-IN": "bn-IN",
-        "mr-IN": "mr-IN",
-        "kn-IN": "kn-IN",
-        "ml-IN": "ml-IN",
-        "gu-IN": "gu-IN",
-        "pa-IN": "pa-IN",
-        "od-IN": "od-IN",
-    }
-    return mapping.get(language, "hi-IN")
 
 
 def _mark_failed(document_id: str, error: str) -> None:

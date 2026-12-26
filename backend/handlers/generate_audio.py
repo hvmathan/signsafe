@@ -8,7 +8,7 @@ import os
 from typing import Any
 
 from aws_utils import update_document_record, upload_bytes, utc_now
-from sarvam_client import SarvamClient, chunk_text_for_tts
+from sarvam_client import SarvamClient, chunk_text_for_tts, speech_language
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.environ.get("LOG_LEVEL", "INFO"))
@@ -30,7 +30,7 @@ def _process_record(record: dict[str, Any]) -> dict[str, Any]:
         logger.error("Audio job missing document_id")
         return {"status": "ignored", "reason": "missing document_id"}
 
-    language_code = payload.get("language_code") or "hi-IN"
+    language_code = speech_language(payload.get("language_code") or "hi-IN")
     warnings = payload.get("warnings") or []
     spoken = " ".join(str(item).strip() for item in warnings if str(item).strip())
     chunks = chunk_text_for_tts(spoken)

@@ -2,7 +2,13 @@
 
 **SignSafe** is a multilingual AI fine-print and hidden-charge detector for the Sarvam Year-End Hackathon (25–30 December 2026). It reads dense Indian paperwork, flags fees and clauses people usually miss, answers follow-up questions by voice, and speaks urgent warnings aloud.
 
-> Status: Day 1 scaffold. The API contract, Sarvam client, AWS SAM template, and Next.js UI shell are in place. Nothing is deployed yet.
+> Status: Day 2 working web app. The Next.js frontend runs end-to-end with server API routes, three Indian sample documents, a structured risk report, multilingual spoken warnings, and follow-up Q&A. When `SARVAM_API_KEY` is unset, the app runs in Interactive Demo Mode so judges can try the full flow immediately.
+
+## Live demo
+
+Live Demo URL: _pending public publish on Grok Build_
+
+Until the public URL is confirmed, run the app locally with the instructions below. Demo Mode does not need a Sarvam key.
 
 ## The problem
 
@@ -14,105 +20,108 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 
 ## What SignSafe does
 
-1. Parses a PDF or scan, including Indic text and tables.
+1. Accepts a real PDF upload, pasted contract text, or one of three one-click Indian sample documents.
 2. Flags hidden fees, bundled products, auto-renewals, and signature boxes that can be skipped or questioned.
-3. Scores clause risk and drafts a short pushback email.
-4. Lets you ask follow-ups by voice, such as “which signature boxes can I skip?”
-5. Reads urgent warnings out loud in Indian languages.
+3. Shows a structured risk report: verdict badge (`DON'T SIGN YET` / `WATCH OUT` / `SAFE`), estimated hidden cost in ₹, clause citations, signature-box checklist, and a draft pushback email.
+4. Speaks an urgent warning in English, Tamil, Telugu, or Hindi, with a choice of persona.
+5. Answers follow-up questions by voice or text, grounded in the analysed document.
+
+### One-click samples
+
+1. **Bank Salary Account Opening Kit (28 pages)** — hidden bundled Demat & Trading Account on pages 14–19, ₹750/yr AMC, SMS alert charges, and a 10-box signature map.
+2. **Health Insurance Renewal Policy** — room-rent sub-limit, co-pay clause, and waiting-period fine print.
+3. **Bengaluru Residential Rental Agreement** — 10% auto-escalation, one-month painting deduction, and asymmetric notice period.
+
+## Supported languages
+
+SignSafe focuses on **4 languages** in the frontend, backend client, and this README:
+
+| Language | Code | Speech | Translation |
+| --- | --- | --- | --- |
+| English | `en-IN` | Yes | Mayura |
+| Tamil | `ta-IN` | Yes | Mayura |
+| Telugu | `te-IN` | Yes | Mayura |
+| Hindi | `hi-IN` | Yes | Mayura |
+
+Warnings, Q&A, and the language selector stay in these four languages so the demo remains focused. Tamil, Telugu, and Hindi sample warnings are written in native script.
 
 ## Architecture
 
+Day 2 runs the product as a Next.js App Router app. The browser talks to same-origin API routes:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/status` | Demo vs live mode and language list |
+| `POST` | `/api/analyze` | PDF / text / sample analysis |
+| `POST` | `/api/audio` | Spoken warning in the selected language and persona |
+| `POST` | `/api/qa` | Follow-up question by text or voice |
+
+The Day 1 AWS SAM backend remains in `backend/` and `infrastructure/` for the later serverless path.
+
 ```mermaid
 flowchart LR
-  FE[Next.js frontend] --> APIGW[API Gateway]
-  APIGW --> L1[Analyze Lambda]
-  APIGW --> L3[Voice Q&A Lambda]
-  L1 --> SQS[SQS audio queue]
-  SQS --> L2[Generate audio Lambda]
-  L1 --> S3[(S3 documents and audio)]
-  L2 --> S3
-  L3 --> S3
-  L1 --> DDB[(DynamoDB reports)]
-  L2 --> DDB
-  L3 --> DDB
-  L1 --> SARVAM[Sarvam AI]
-  L2 --> SARVAM
-  L3 --> SARVAM
+  UI[Next.js UI] --> Analyze["/api/analyze"]
+  UI --> Audio["/api/audio"]
+  UI --> QA["/api/qa"]
+  Analyze --> Local[PDF text + demo reports]
+  Analyze --> Sarvam[Sarvam AI]
+  Audio --> Sarvam
+  QA --> Sarvam
+  Audio --> Browser[Browser speech fallback]
 ```
 
-Flow:
+When `SARVAM_API_KEY` is set, the routes call:
 
-1. The frontend uploads a document to API Gateway.
-2. The analyze Lambda stores the file in S3, parses it, writes the report to DynamoDB, and enqueues warning text.
-3. The audio worker chunks each warning, synthesizes speech, and saves clips to S3.
-4. Voice Q&A transcribes the question, answers from the stored report, and can speak the reply.
+- Sarvam 105B ` /chat/completions` for analysis and answers
+- Sarvam Prism for clause risk scoring
+- Mayura `/translate`
+- Sarvam's latest TTS model via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
+- Saaras `/speech-to-text` for voice questions
 
-## Sarvam AI products used
-
-| Product | Role in SignSafe |
-| --- | --- |
-| Document AI (Sarvam Vision) | Parse PDFs and scans into structured Markdown |
-| Sarvam 105B | Clause and hidden-charge analysis, plus follow-up answers |
-| Sarvam Prism | Calibrated clause risk scoring |
-| Text-to-Speech | Speak urgent warnings and answers. Configured with `SARVAM_TTS_MODEL` and served by Sarvam's latest TTS model |
-| Saaras Speech-to-Text | Transcribe voice questions |
-| Mayura Translate | Move warnings and answers into the user's language |
+When the key is not set, Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings across all supported languages, answers Q&A, and plays audio with browser speech synthesis.
 
 ## Repository layout
 
 ```
 backend/                 Python 3.11 Lambda code
-  sarvam_client.py       Sarvam SDK wrapper
+  sarvam_client.py       Sarvam SDK wrapper and language list
   handlers/              Analyze, audio, and voice Q&A Lambdas
-  requirements.txt
-  .env.example
-frontend/                Next.js App Router UI shell
+frontend/                Next.js App Router web app
+  src/app/api/           Analyze, audio, and Q&A routes
+  src/lib/               Samples, languages, demo reports, Sarvam client
 infrastructure/
   template.yaml          AWS SAM template
-```
-
-## API contract
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/documents` | Upload `file_base64` or `s3_key`, run parse + analysis |
-| `GET` | `/documents/{document_id}` | Fetch status, analysis, and audio clip keys |
-| `POST` | `/voice-qa` | Ask a follow-up with `question` or `audio_base64` |
-
-`POST /documents` body:
-
-```json
-{
-  "filename": "salary-account-kit.pdf",
-  "content_type": "application/pdf",
-  "file_base64": "<base64>",
-  "language": "hi-IN"
-}
 ```
 
 ## Setup and local development
 
 ### Prerequisites
 
-- Python 3.11+
 - Node.js 20+
-- A Sarvam AI API key
-- AWS SAM CLI, only when you are ready to run the stack locally
+- Python 3.11+
+- Optional: a Sarvam AI API key for live mode
 
-### Backend
+### Frontend (Day 2 app)
 
 ```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-# edit .env and set SARVAM_API_KEY
+cd frontend
+cp .env.example .env.local
+# optional: set SARVAM_API_KEY in .env.local for live Sarvam calls
+npm install
+npm run dev
 ```
 
-`SARVAM_TTS_MODEL` defaults to `bulbul:v3`. Keep real keys in `.env`; do not commit them.
+Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode.
 
-Syntax check:
+Production build:
+
+```bash
+cd frontend
+npm run build
+npm start
+```
+
+### Backend syntax check
 
 ```bash
 python3 -m py_compile backend/sarvam_client.py backend/aws_utils.py \
@@ -120,35 +129,23 @@ python3 -m py_compile backend/sarvam_client.py backend/aws_utils.py \
   backend/handlers/voice_qa.py
 ```
 
-### Frontend
+`SARVAM_TTS_MODEL` defaults to `bulbul:v3`. Keep real keys in environment variables or `.env`; do not commit them.
 
-```bash
-cd frontend
-cp .env.example .env.local
-npm install
-npm run dev
-```
+### AWS SAM (optional)
 
-Open [http://localhost:3000](http://localhost:3000). Set `NEXT_PUBLIC_API_URL` to the API Gateway URL after the backend is running. Until then the page shows the upload and risk-report shell.
-
-### AWS SAM (optional on Day 1)
-
-The template defines API Gateway, three Lambdas, the audio SQS queue, the documents bucket, and the DynamoDB table. Deploy is intentionally left for a later day.
+The template still defines API Gateway, three Lambdas, the audio SQS queue, the documents bucket, and the DynamoDB table. The Day 2 demo does not require a SAM deploy.
 
 ```bash
 sam build -t infrastructure/template.yaml
-# sam deploy is out of scope for the Day 1 scaffold
 ```
-
-Pass the Sarvam key as the `SarvamApiKey` parameter. Do not put it in source control.
 
 ## Hackathon roadmap
 
 | Day | Date | Focus |
 | --- | --- | --- |
 | Day 1 | 25 Dec | Repository scaffold, Sarvam client, SAM template, UI shell |
-| Day 2 | 26 Dec | Live Document AI parse, 105B analysis, DynamoDB persistence, long-PDF handling |
-| Day 3 | 27 Dec | Voice Q&A, spoken warnings, Mayura translation, Prism scoring |
+| Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, English/Tamil/Telugu/Hindi audio, Q&A, demo mode |
+| Day 3 | 27 Dec | Deeper live Document AI parse, persistence, and longer PDF handling |
 | Day 4 | 28–30 Dec | End-to-end demo in Indian languages, polish, and submission |
 
 ## License
