@@ -1,4 +1,15 @@
-export type LanguageCode = "en-IN" | "ta-IN" | "te-IN" | "hi-IN";
+export type LanguageCode =
+  | "en-IN"
+  | "hi-IN"
+  | "ta-IN"
+  | "te-IN"
+  | "kn-IN"
+  | "ml-IN"
+  | "mr-IN"
+  | "gu-IN"
+  | "bn-IN"
+  | "pa-IN"
+  | "od-IN";
 
 export type LanguageInfo = {
   code: LanguageCode;
@@ -12,53 +23,39 @@ export type LanguageInfo = {
   speechFallback: LanguageCode;
 };
 
-/** SignSafe demo languages: English, Tamil, Telugu, and Hindi. */
+/** SignSafe languages: 10 Indian languages + English. */
 export const LANGUAGES: LanguageInfo[] = [
-  {
-    code: "en-IN",
-    name: "English",
-    nativeName: "English",
-    indianLanguage: false,
-    tts: true,
-    mayura: true,
-    translate: true,
-    stt: true,
-    speechFallback: "en-IN",
-  },
-  {
-    code: "ta-IN",
-    name: "Tamil",
-    nativeName: "தமிழ்",
-    indianLanguage: true,
-    tts: true,
-    mayura: true,
-    translate: true,
-    stt: true,
-    speechFallback: "ta-IN",
-  },
-  {
-    code: "te-IN",
-    name: "Telugu",
-    nativeName: "తెలుగు",
-    indianLanguage: true,
-    tts: true,
-    mayura: true,
-    translate: true,
-    stt: true,
-    speechFallback: "te-IN",
-  },
-  {
-    code: "hi-IN",
-    name: "Hindi",
-    nativeName: "हिन्दी",
-    indianLanguage: true,
-    tts: true,
-    mayura: true,
-    translate: true,
-    stt: true,
-    speechFallback: "hi-IN",
-  },
+  lang("en-IN", "English", "English", false),
+  lang("hi-IN", "Hindi", "हिन्दी", true),
+  lang("ta-IN", "Tamil", "தமிழ்", true),
+  lang("te-IN", "Telugu", "తెలుగు", true),
+  lang("kn-IN", "Kannada", "ಕನ್ನಡ", true),
+  lang("ml-IN", "Malayalam", "മലയാളം", true),
+  lang("mr-IN", "Marathi", "मराठी", true),
+  lang("gu-IN", "Gujarati", "ગુજરાતી", true),
+  lang("bn-IN", "Bengali", "বাংলা", true),
+  lang("pa-IN", "Punjabi", "ਪੰਜਾਬੀ", true),
+  lang("od-IN", "Odia", "ଓଡ଼ିଆ", true),
 ];
+
+function lang(
+  code: LanguageCode,
+  name: string,
+  nativeName: string,
+  indianLanguage: boolean,
+): LanguageInfo {
+  return {
+    code,
+    name,
+    nativeName,
+    indianLanguage,
+    tts: true,
+    mayura: true,
+    translate: true,
+    stt: true,
+    speechFallback: code,
+  };
+}
 
 export const INDIAN_LANGUAGE_CODES = LANGUAGES.filter((item) => item.indianLanguage).map(
   (item) => item.code,

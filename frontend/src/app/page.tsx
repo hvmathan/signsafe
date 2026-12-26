@@ -362,7 +362,7 @@ export default function HomePage() {
           <p className="mt-3 max-w-2xl text-base leading-7 text-slate-700">
             Scan a bank kit, insurance renewal, or lease. SignSafe flags hidden charges,
             bundled products, and signature boxes you can skip — then warns you out loud
-            in English, Tamil, Telugu, and Hindi.
+            in 10 Indian languages and English.
           </p>
         </div>
         {record && (
@@ -549,7 +549,7 @@ export default function HomePage() {
           <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold">Spoken warning</h2>
             <p className="mt-1 text-sm text-slate-600">
-              English, Tamil, Telugu, and Hindi.
+              10 Indian languages + English.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-medium">

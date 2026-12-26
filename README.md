@@ -23,7 +23,7 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 1. Accepts a real PDF upload, pasted contract text, or one of three one-click Indian sample documents.
 2. Flags hidden fees, bundled products, auto-renewals, and signature boxes that can be skipped or questioned.
 3. Shows a structured risk report: verdict badge (`DON'T SIGN YET` / `WATCH OUT` / `SAFE`), estimated hidden cost in ₹, clause citations, signature-box checklist, and a draft pushback email.
-4. Speaks an urgent warning in English, Tamil, Telugu, or Hindi, with a choice of persona.
+4. Speaks an urgent warning in any of the 10 Indian languages or English, with a choice of persona.
 5. Answers follow-up questions by voice or text, grounded in the analysed document.
 
 ### One-click samples
@@ -34,16 +34,23 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 
 ## Supported languages
 
-SignSafe focuses on **4 languages** in the frontend, backend client, and this README:
+SignSafe supports **10 Indian languages + English** in the frontend, backend client, and this README:
 
 | Language | Code | Speech | Translation |
 | --- | --- | --- | --- |
 | English | `en-IN` | Yes | Mayura |
+| Hindi | `hi-IN` | Yes | Mayura |
 | Tamil | `ta-IN` | Yes | Mayura |
 | Telugu | `te-IN` | Yes | Mayura |
-| Hindi | `hi-IN` | Yes | Mayura |
+| Kannada | `kn-IN` | Yes | Mayura |
+| Malayalam | `ml-IN` | Yes | Mayura |
+| Marathi | `mr-IN` | Yes | Mayura |
+| Gujarati | `gu-IN` | Yes | Mayura |
+| Bengali | `bn-IN` | Yes | Mayura |
+| Punjabi | `pa-IN` | Yes | Mayura |
+| Odia | `od-IN` | Yes | Mayura |
 
-Warnings, Q&A, and the language selector stay in these four languages so the demo remains focused. Tamil, Telugu, and Hindi sample warnings are written in native script.
+Sample warnings, summaries, and the language selector use native script for every Indian language.
 
 ## Architecture
 
@@ -78,7 +85,7 @@ Public visitors stay in Demo Mode even if `SARVAM_API_KEY` is present. Live Sarv
 - Sarvam's latest TTS model via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
 - Saaras `/speech-to-text` for voice questions
 
-Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in English, Tamil, Telugu, and Hindi, answers Q&A, and plays audio with browser speech synthesis. It never calls Sarvam.
+Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in 10 Indian languages and English, answers Q&A, and plays audio with browser speech synthesis. It never calls Sarvam.
 
 The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls. Those counters live in the app database so they survive restarts.
 
@@ -146,7 +153,7 @@ sam build -t infrastructure/template.yaml
 | Day | Date | Focus |
 | --- | --- | --- |
 | Day 1 | 25 Dec | Repository scaffold, Sarvam client, SAM template, UI shell |
-| Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, English/Tamil/Telugu/Hindi audio, Q&A, demo mode |
+| Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, 10 Indian languages + English audio, Q&A, demo mode |
 | Day 3 | 27 Dec | Deeper live Document AI parse, persistence, and longer PDF handling |
 | Day 4 | 28–30 Dec | End-to-end demo in Indian languages, polish, and submission |
 
