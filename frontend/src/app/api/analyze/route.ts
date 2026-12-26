@@ -1,40 +1,57 @@
 import { analyzeLocally } from "@/lib/analyze-local";
+import { asTrimmedString, PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { localizeReport } from "@/lib/demo-i18n";
 import { isLanguageCode, type LanguageCode } from "@/lib/languages";
-import { clientKey, jsonError, MAX_FILE_BYTES, MAX_TEXT_CHARS, rateLimit } from "@/lib/limits";
+import {
+  ANALYZE_MAX_BODY_BYTES,
+  clientKey,
+  jsonError,
+  MAX_FILE_BYTES,
+  MAX_FILENAME_CHARS,
+  MAX_TEXT_CHARS,
+} from "@/lib/limits";
+import { liveSarvamAllowed } from "@/lib/passcode";
 import { decodeBase64, extractDocumentText } from "@/lib/pdf";
+import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { getSample } from "@/lib/samples";
-import { analyzeWithSarvam, isLiveMode, scoreClauseWithPrism, translateText } from "@/lib/sarvam";
+import { analyzeWithSarvam, LiveCapError, scoreClauseWithPrism, translateText } from "@/lib/sarvam";
 import type { AnalysisReport, AnalyzeResponse } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
+const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
+
 export async function POST(request: Request) {
-  const limited = rateLimit(`analyze:${clientKey(request)}`, 20, 60_000);
+  const live = liveSarvamAllowed(request);
+  const limited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "analyze",
+    live,
+  });
   if (!limited.ok) {
-    return jsonError("Too many analysis requests. Please wait a moment.", 429, {
-      retry_after: limited.retryAfter,
-    });
+    return tooManyRequests(limited.retryAfter, "Too many analysis requests. Please wait a moment.");
   }
 
   let payload: Record<string, unknown>;
   try {
-    payload = (await request.json()) as Record<string, unknown>;
-  } catch {
+    payload = await readLimitedJson(request, ANALYZE_MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return jsonError("Payload too large", 413);
+    }
     return jsonError("Send JSON with a PDF, pasted text, or a sample_id.", 400);
   }
 
   const language: LanguageCode = isLanguageCode(String(payload.language || ""))
     ? (payload.language as LanguageCode)
     : "en-IN";
-  const sample = getSample(typeof payload.sample_id === "string" ? payload.sample_id : "");
+  const sampleId = asTrimmedString(payload.sample_id, 40);
+  const sample = sampleId && SAMPLE_IDS.has(sampleId) ? getSample(sampleId) : undefined;
   const filename =
-    (typeof payload.filename === "string" && payload.filename.slice(0, 180)) ||
+    asTrimmedString(payload.filename, MAX_FILENAME_CHARS) ||
     sample?.filename ||
-    (typeof payload.text === "string" && payload.text.trim()
-      ? "pasted-text.txt"
-      : "document.pdf");
+    (typeof payload.text === "string" && payload.text.trim() ? "pasted-text.txt" : "document.pdf");
 
   try {
     let text = "";
@@ -48,6 +65,9 @@ export async function POST(request: Request) {
       }
       text = payload.text;
     } else if (typeof payload.file_base64 === "string") {
+      if (payload.file_base64.length > Math.ceil(MAX_FILE_BYTES * 1.4)) {
+        return jsonError("File is larger than 8 MB.", 413);
+      }
       const bytes = decodeBase64(payload.file_base64);
       if (bytes.byteLength > MAX_FILE_BYTES) {
         return jsonError("File is larger than 8 MB.", 413);
@@ -55,7 +75,7 @@ export async function POST(request: Request) {
       const extracted = await extractDocumentText({
         fileBytes: bytes,
         filename,
-        contentType: typeof payload.content_type === "string" ? payload.content_type : undefined,
+        contentType: asTrimmedString(payload.content_type, 80),
       });
       text = extracted.text;
       pageCount = extracted.pageCount;
@@ -67,7 +87,7 @@ export async function POST(request: Request) {
     let analysis: AnalysisReport = local.analysis;
     let mode: "demo" | "live" = "demo";
 
-    if (isLiveMode()) {
+    if (live) {
       try {
         analysis = await analyzeWithSarvam(text, language);
         mode = "live";
@@ -79,14 +99,17 @@ export async function POST(request: Request) {
               title: clause.title,
               ...(await scoreClauseWithPrism(clause.text || clause.title)),
             });
-          } catch {
-            // Prism is enrichment; keep the 105B report if scoring fails.
+          } catch (error) {
+            if (error instanceof LiveCapError) throw error;
           }
         }
         if (scores.length) {
           (analysis as AnalysisReport & { clause_scores?: unknown }).clause_scores = scores;
         }
-      } catch {
+      } catch (error) {
+        if (error instanceof LiveCapError) {
+          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        }
         analysis = local.analysis;
         mode = "demo";
       }
@@ -107,7 +130,10 @@ export async function POST(request: Request) {
             body: await translateText(analysis.pushback_email.body.slice(0, 900), language, "en-IN"),
           },
         };
-      } catch {
+      } catch (error) {
+        if (error instanceof LiveCapError) {
+          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        }
         localized = localizeReport(analysis, language, local.sampleId || sample?.id);
       }
     }
@@ -122,7 +148,7 @@ export async function POST(request: Request) {
       sample_id: local.sampleId || sample?.id,
       page_count: pageCount,
       extracted_chars: text.length,
-      excerpt: text.slice(0, 12000),
+      excerpt: text.slice(0, 4000),
       analysis,
       localized,
     };
