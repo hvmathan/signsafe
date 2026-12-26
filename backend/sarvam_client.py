@@ -31,12 +31,19 @@ TERMINAL_DOC_STATUSES = {"completed", "partially_completed", "failed", "rejected
 
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।؟])\s+|\n+")
 
-# SignSafe demo languages: English, Tamil, Telugu, and Hindi.
+# SignSafe languages: 10 Indian languages + English.
 SUPPORTED_LANGUAGES = (
     {"code": "en-IN", "name": "English", "indian": False, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "hi-IN", "name": "Hindi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
     {"code": "ta-IN", "name": "Tamil", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
     {"code": "te-IN", "name": "Telugu", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
-    {"code": "hi-IN", "name": "Hindi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "kn-IN", "name": "Kannada", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "ml-IN", "name": "Malayalam", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "mr-IN", "name": "Marathi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "gu-IN", "name": "Gujarati", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "bn-IN", "name": "Bengali", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "pa-IN", "name": "Punjabi", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
+    {"code": "od-IN", "name": "Odia", "indian": True, "tts": True, "mayura": True, "translate": True, "stt": True},
 )
 
 TTS_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["tts"]}
@@ -45,7 +52,7 @@ MAYURA_LANGUAGE_CODES = {item["code"] for item in SUPPORTED_LANGUAGES if item["m
 
 
 def speech_language(language: str) -> str:
-    """Return a TTS language code for English, Tamil, Telugu, or Hindi."""
+    """Return a TTS language code for the 10 Indian languages plus English."""
     if language in TTS_LANGUAGE_CODES:
         return language
     return "hi-IN"
