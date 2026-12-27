@@ -1,14 +1,15 @@
 import { extractText } from "unpdf";
 import { MAX_FILE_BYTES, MAX_TEXT_CHARS } from "./limits";
+import type { ParseEngine } from "./types";
 
 export async function extractDocumentText(input: {
   fileBytes?: Uint8Array;
   filename?: string;
   contentType?: string;
   text?: string;
-}): Promise<{ text: string; pageCount?: number }> {
+}): Promise<{ text: string; pageCount?: number; parseEngine: ParseEngine }> {
   if (input.text && input.text.trim()) {
-    return { text: input.text.trim().slice(0, MAX_TEXT_CHARS) };
+    return { text: input.text.trim().slice(0, MAX_TEXT_CHARS), parseEngine: "text" };
   }
   if (!input.fileBytes || input.fileBytes.byteLength === 0) {
     throw new Error("Upload a PDF or paste document text.");
@@ -34,12 +35,13 @@ export async function extractDocumentText(input: {
     return {
       text: cleaned.slice(0, MAX_TEXT_CHARS),
       pageCount: result.totalPages,
+      parseEngine: "unpdf",
     };
   }
 
   const asText = new TextDecoder("utf-8", { fatal: false }).decode(input.fileBytes).trim();
   if (asText.length > 40 && !asText.includes("\u0000")) {
-    return { text: asText.slice(0, MAX_TEXT_CHARS) };
+    return { text: asText.slice(0, MAX_TEXT_CHARS), parseEngine: "text" };
   }
   throw new Error("Upload a PDF or a text file, or paste the document text.");
 }

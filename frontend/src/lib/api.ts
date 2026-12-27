@@ -2,10 +2,13 @@ import type {
   AnalysisReport,
   AnalyzeResponse,
   AudioResponse,
+  DictateComparison,
   PersonaId,
   QaResponse,
+  ReviewerResult,
   SampleId,
   StatusResponse,
+  StudioResult,
 } from "./types";
 import type { LanguageCode } from "./languages";
 
@@ -118,4 +121,98 @@ export async function askQuestion(input: {
     }),
   });
   return parseJson<QaResponse>(response);
+}
+
+export async function compareVerbalPromise(input: {
+  analysis: AnalysisReport;
+  sampleId?: SampleId;
+  language: LanguageCode;
+  spokenText?: string;
+  audioBase64?: string;
+  contentType?: string;
+  filename?: string;
+  useSample?: boolean;
+}): Promise<DictateComparison> {
+  const response = await fetch("/api/dictate", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      analysis: input.analysis,
+      sample_id: input.sampleId,
+      language: input.language,
+      spoken_text: input.spokenText,
+      audio_base64: input.audioBase64,
+      content_type: input.contentType,
+      filename: input.filename,
+      use_sample: input.useSample,
+    }),
+  });
+  return parseJson<DictateComparison>(response);
+}
+
+export async function runReviewer(input: {
+  analysis: AnalysisReport;
+  excerpt: string;
+  sampleId?: SampleId;
+  language: LanguageCode;
+}): Promise<ReviewerResult> {
+  const response = await fetch("/api/reviewer", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      analysis: input.analysis,
+      excerpt: input.excerpt,
+      sample_id: input.sampleId,
+      language: input.language,
+    }),
+  });
+  return parseJson<ReviewerResult>(response);
+}
+
+export async function runContentStudio(input: {
+  action: "dub" | "clone";
+  analysis: AnalysisReport;
+  sampleId?: SampleId;
+  language: LanguageCode;
+  text?: string;
+  audioBase64?: string;
+  contentType?: string;
+  filename?: string;
+}): Promise<StudioResult> {
+  const response = await fetch("/api/studio", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: input.action,
+      analysis: input.analysis,
+      sample_id: input.sampleId,
+      language: input.language,
+      text: input.text,
+      audio_base64: input.audioBase64,
+      content_type: input.contentType,
+      filename: input.filename,
+    }),
+  });
+  return parseJson<StudioResult>(response);
+}
+
+export async function startVoiceSession(): Promise<{
+  mode: "demo" | "live";
+  ready: boolean;
+  signed_url?: string;
+  org_id?: string;
+  workspace_id?: string;
+  app_id?: string;
+  note?: string;
+}> {
+  const response = await fetch("/api/voice-session", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ start: true }),
+  });
+  return parseJson(response);
 }

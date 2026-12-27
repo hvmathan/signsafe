@@ -1,6 +1,7 @@
 import { analyzeLocally } from "@/lib/analyze-local";
 import { asTrimmedString, PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { localizeReport } from "@/lib/demo-i18n";
+import { demoSecondOpinion } from "@/lib/demo-suite";
 import { isLanguageCode, type LanguageCode } from "@/lib/languages";
 import {
   ANALYZE_MAX_BODY_BYTES,
@@ -15,10 +16,11 @@ import { decodeBase64, extractDocumentText } from "@/lib/pdf";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { getSample } from "@/lib/samples";
 import { analyzeWithSarvam, LiveCapError, scoreClauseWithPrism, translateText } from "@/lib/sarvam";
-import type { AnalysisReport, AnalyzeResponse } from "@/lib/types";
+import { parsePdfWithDocumentAi, secondOpinionAudit } from "@/lib/sarvam-suite";
+import type { AnalysisReport, AnalyzeResponse, ParseEngine } from "@/lib/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
@@ -56,6 +58,7 @@ export async function POST(request: Request) {
   try {
     let text = "";
     let pageCount: number | undefined = sample?.pages;
+    let parseEngine: ParseEngine = sample ? "sample" : "text";
 
     if (sample) {
       text = sample.text;
@@ -72,13 +75,44 @@ export async function POST(request: Request) {
       if (bytes.byteLength > MAX_FILE_BYTES) {
         return jsonError("File is larger than 8 MB.", 413);
       }
-      const extracted = await extractDocumentText({
-        fileBytes: bytes,
-        filename,
-        contentType: asTrimmedString(payload.content_type, 80),
-      });
-      text = extracted.text;
-      pageCount = extracted.pageCount;
+      const looksPdf =
+        (asTrimmedString(payload.content_type, 80) || "").toLowerCase().includes("pdf") ||
+        filename.toLowerCase().endsWith(".pdf") ||
+        (bytes[0] === 0x25 && bytes[1] === 0x50);
+
+      if (live && looksPdf) {
+        try {
+          const parsed = await parsePdfWithDocumentAi({
+            fileBytes: bytes,
+            filename,
+            language,
+          });
+          text = parsed.text.slice(0, MAX_TEXT_CHARS);
+          pageCount = parsed.pageCount;
+          parseEngine = "document-ai";
+        } catch (error) {
+          if (error instanceof LiveCapError) {
+            return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          }
+          const extracted = await extractDocumentText({
+            fileBytes: bytes,
+            filename,
+            contentType: asTrimmedString(payload.content_type, 80),
+          });
+          text = extracted.text;
+          pageCount = extracted.pageCount;
+          parseEngine = extracted.parseEngine;
+        }
+      } else {
+        const extracted = await extractDocumentText({
+          fileBytes: bytes,
+          filename,
+          contentType: asTrimmedString(payload.content_type, 80),
+        });
+        text = extracted.text;
+        pageCount = extracted.pageCount;
+        parseEngine = extracted.parseEngine;
+      }
     } else {
       return jsonError("Upload a PDF, paste text, or choose a sample document.", 400);
     }
@@ -86,6 +120,7 @@ export async function POST(request: Request) {
     const local = analyzeLocally(text, filename);
     let analysis: AnalysisReport = local.analysis;
     let mode: "demo" | "live" = "demo";
+    let secondOpinion = demoSecondOpinion(analysis, local.sampleId || sample?.id);
 
     if (live) {
       try {
@@ -106,12 +141,19 @@ export async function POST(request: Request) {
         if (scores.length) {
           (analysis as AnalysisReport & { clause_scores?: unknown }).clause_scores = scores;
         }
+        try {
+          secondOpinion = await secondOpinionAudit(text, analysis);
+        } catch (error) {
+          if (error instanceof LiveCapError) throw error;
+          secondOpinion = demoSecondOpinion(analysis, local.sampleId || sample?.id);
+        }
       } catch (error) {
         if (error instanceof LiveCapError) {
           return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
         }
         analysis = local.analysis;
         mode = "demo";
+        secondOpinion = demoSecondOpinion(analysis, local.sampleId || sample?.id);
       }
     }
 
@@ -149,7 +191,9 @@ export async function POST(request: Request) {
       page_count: pageCount,
       extracted_chars: text.length,
       excerpt: text.slice(0, 4000),
+      parse_engine: parseEngine,
       analysis,
+      second_opinion: secondOpinion,
       localized,
     };
     return Response.json(body);

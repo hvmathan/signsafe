@@ -1,6 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  DictatePanel,
+  ReviewerPanel,
+  SecondOpinionPanel,
+  StudioPanel,
+  TalkToSignSafePanel,
+} from "@/components/SuitePanels";
 import { analyzeDocument, askQuestion, generateAudio, getStatus, unlockLiveMode } from "@/lib/api";
 import { getUiCopy, localizeReport } from "@/lib/demo-i18n";
 import { LANGUAGES, type LanguageCode } from "@/lib/languages";
@@ -94,6 +101,7 @@ export default function HomePage() {
           live_available: false,
           tts_model: "bulbul:v3",
           languages: LANGUAGES.map((item) => item.code),
+          voice_agents_ready: false,
         }),
       );
   }, []);
@@ -361,7 +369,8 @@ export default function HomePage() {
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-7 text-slate-700">
             Scan a bank kit, insurance renewal, or lease. SignSafe flags hidden charges,
-            bundled products, and signature boxes you can skip — then warns you out loud
+            bundled products, and signature boxes you can skip, cross-checks a second
+            opinion, compares verbal promises with the fine print, and warns you out loud
             in 10 Indian languages and English.
           </p>
         </div>
@@ -452,7 +461,9 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Risk report</h2>
               <span className="text-xs uppercase tracking-wide text-slate-500">
-                {record ? `${record.mode} · ${record.filename}` : "Waiting for a document"}
+                {record
+                  ? `${record.mode} · ${record.filename}${record.parse_engine === "document-ai" ? " · Document AI" : ""}`
+                  : "Waiting for a document"}
               </span>
             </div>
 
@@ -545,6 +556,14 @@ export default function HomePage() {
               </>
             )}
           </section>
+
+          {record && <SecondOpinionPanel key={`opinion-${record.document_id}`} record={record} />}
+          {record && (
+            <DictatePanel key={`dictate-${record.document_id}`} record={record} language={language} live={live} />
+          )}
+          {record && <StudioPanel key={`studio-${record.document_id}`} record={record} language={language} />}
+          {record && <ReviewerPanel key={`reviewer-${record.document_id}`} record={record} language={language} />}
+          {status?.voice_agents_ready && <TalkToSignSafePanel live={live} />}
 
           <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold">Spoken warning</h2>
@@ -656,6 +675,9 @@ export default function HomePage() {
                     {copied ? copy.copied : copy.copy}
                   </button>
                 </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  First-pass scan draft. Run the reviewer above for a norms-checked version.
+                </p>
                 <p className="mt-2 text-sm font-medium">{record.localized.pushback_email.subject}</p>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                   {record.localized.pushback_email.body}

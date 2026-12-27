@@ -5,6 +5,7 @@ export type Severity = "low" | "medium" | "high" | "critical";
 export type PersonaId = "strict-parent" | "calm-chief" | "hype-commentator";
 export type SampleId = "salary-kit" | "health-renewal" | "bengaluru-rent";
 export type Mode = "demo" | "live";
+export type ParseEngine = "sample" | "text" | "unpdf" | "document-ai";
 
 export type HiddenFee = {
   name: string;
@@ -61,6 +62,69 @@ export type AnalysisReport = {
   suggested_questions: string[];
 };
 
+export type SecondOpinionItem = {
+  topic: string;
+  sarvam_105b: string;
+  token_factory: string;
+  status: "agree" | "partial" | "extra";
+};
+
+export type SecondOpinion = {
+  model: string;
+  model_label: string;
+  summary: string;
+  agreements: SecondOpinionItem[];
+  additional_flags: { title: string; detail: string; risk: Severity }[];
+};
+
+export type PromiseCheckItem = {
+  promise: string;
+  clause: string;
+  note: string;
+};
+
+export type DictateComparison = {
+  mode: Mode;
+  transcript: string;
+  finished_text: string;
+  structured_promises: string[];
+  matches: PromiseCheckItem[];
+  contradictions: PromiseCheckItem[];
+  note?: string;
+};
+
+export type ReviewerStep = {
+  title: string;
+  detail: string;
+};
+
+export type ReviewerResult = {
+  mode: Mode;
+  agent: string;
+  norms_checked: { norm: string; finding: string }[];
+  steps: ReviewerStep[];
+  pushback_email: PushbackEmail;
+  note?: string;
+};
+
+export type DubbedWarning = {
+  language: LanguageCode;
+  text: string;
+  audio_url?: string | null;
+};
+
+export type StudioResult = {
+  mode: Mode;
+  action: "dub" | "clone";
+  dubbed_warnings: DubbedWarning[];
+  voice_id?: string | null;
+  audio_base64?: string | null;
+  mime_type?: string | null;
+  job_id?: string | null;
+  fallback: "speechSynthesis" | null;
+  note?: string;
+};
+
 export type AnalyzeResponse = {
   document_id: string;
   status: "analyzed";
@@ -71,7 +135,9 @@ export type AnalyzeResponse = {
   page_count?: number;
   extracted_chars: number;
   excerpt: string;
+  parse_engine: ParseEngine;
   analysis: AnalysisReport;
+  second_opinion: SecondOpinion;
   localized: {
     summary: string;
     warnings_for_speech: string[];
@@ -110,4 +176,5 @@ export type StatusResponse = {
   live_available: boolean;
   tts_model: string;
   languages: LanguageCode[];
+  voice_agents_ready: boolean;
 };

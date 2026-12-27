@@ -1,8 +1,8 @@
 # SignSafe
 
-**SignSafe** is a multilingual AI fine-print and hidden-charge detector for the Sarvam Year-End Hackathon (25–30 December 2026). It reads dense Indian paperwork, flags fees and clauses people usually miss, answers follow-up questions by voice, and speaks urgent warnings aloud.
+**SignSafe** is a multilingual AI fine-print and hidden-charge detector for the Sarvam Year-End Hackathon (25–30 December 2026). It reads dense Indian paperwork, flags fees and clauses people usually miss, cross-checks a second model, compares verbal promises with the written contract, answers follow-up questions by voice, and speaks urgent warnings aloud.
 
-> Status: Day 2 working web app. Public visitors always get Interactive Demo Mode. Live Sarvam calls run only after a server-verified unlock passcode, with durable rate limits and a daily spend cap.
+> Status: comprehensive multilingual contract-protection suite. Public visitors always get Interactive Demo Mode. Live Sarvam calls run only after a server-verified unlock passcode, with durable rate limits and a daily spend cap.
 
 ## Live demo
 
@@ -23,8 +23,11 @@ Most customers cannot pause the meeting, re-read 30 pages, and push back in the 
 1. Accepts a real PDF upload, pasted contract text, or one of three one-click Indian sample documents.
 2. Flags hidden fees, bundled products, auto-renewals, and signature boxes that can be skipped or questioned.
 3. Shows a structured risk report: verdict badge (`DON'T SIGN YET` / `WATCH OUT` / `SAFE`), estimated hidden cost in ₹, clause citations, signature-box checklist, and a draft pushback email.
-4. Speaks an urgent warning in any of the 10 Indian languages or English, with a choice of persona.
-5. Answers follow-up questions by voice or text, grounded in the analysed document.
+4. Runs a Token Factory second-opinion pass and shows where Sarvam 105B and an open-weight model agree.
+5. Lets the user record, or play a sample, of what the agent verbally promised, then marks matches vs contradictions.
+6. Speaks an urgent warning in any of the 10 Indian languages or English, with a choice of persona.
+7. Answers follow-up questions by voice or text, grounded in the analysed document.
+8. Offers Content Studio localized warning previews, a reviewer / pushback drafter, and optional Talk to SignSafe when Voice Agents IDs are set.
 
 ### One-click samples
 
@@ -50,18 +53,39 @@ SignSafe supports **10 Indian languages + English** in the frontend, backend cli
 | Punjabi | `pa-IN` | Yes | Mayura |
 | Odia | `od-IN` | Yes | Mayura |
 
-Sample warnings, summaries, and the language selector use native script for every Indian language.
+Sample warnings, summaries, and the language selector use native script for every Indian language. Dictate and Dubbing send Odia as `or-IN`; the rest of SignSafe keeps `od-IN`.
+
+## Sarvam AI products in the user journey
+
+| Product | SignSafe step |
+| --- | --- |
+| **Document AI (Sarvam Vision)** | Live PDF upload is parsed with Document AI (`sarvam-vision-v1`). Demo Mode and failed live parses fall back to `unpdf` so scans stay instant. |
+| **Sarvam 105B** | First-pass contract analysis, follow-up answers, and structured risk JSON. |
+| **Sarvam Prism** | Clause-level hidden-fee, bundled-product, and risk scoring on the top flagged clauses. |
+| **Token Factory** | Second-opinion audit on `POST /v2/chat/completions` with an open-weight model such as GLM, DeepSeek, or Qwen. The UI shows agreements on hidden fees / bundled products plus extra clauses. |
+| **Saaras** | Fallback speech-to-text for live voice questions if Dictate is unavailable. |
+| **Dictate** | Transcribes a verbal promise or voice question, keeps terms such as Demat, AMC, NACH, and co-pay, and uses `output_rules` to structure spoken promises. |
+| **Mayura / Sarvam Translate** | Localizes summaries, warnings, and pushback drafts into the selected language. |
+| **Bulbul / Sarvam TTS** | Speaks urgent warnings. Default model `bulbul:v3`, with 500-character chunking. |
+| **Content Studio** | Localized dubbed warning clips across the 10 Indian languages, plus personal voice warnings from a 10–15s clone sample. Live dubbing and cloning stay behind the passcode. |
+| **Managed Agents / Cowork** | Multi-step SignSafe Reviewer & Pushback Drafter that checks RBI / IRDAI / rental norms and writes a ready-to-copy note. |
+| **Voice Agents** | Optional “Talk to SignSafe” browser walkthrough. Hidden until `SARVAM_VOICE_WORKSPACE_KEY`, `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, and `SARVAM_VOICE_APP_ID` are set. |
 
 ## Architecture
 
-Day 2 runs the product as a Next.js App Router app. The browser talks to same-origin API routes:
+The product runs as a Next.js App Router app. The browser talks to same-origin API routes:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/status` | Demo vs live mode and language list |
-| `POST` | `/api/analyze` | PDF / text / sample analysis |
+| `GET` | `/api/status` | Demo vs live mode, language list, Voice Agents readiness |
+| `POST` | `/api/analyze` | PDF / text / sample analysis, Document AI in live PDF uploads, Token Factory second opinion |
 | `POST` | `/api/audio` | Spoken warning in the selected language and persona |
 | `POST` | `/api/qa` | Follow-up question by text or voice |
+| `POST` | `/api/dictate` | Verbal promise vs written fine print |
+| `POST` | `/api/studio` | Content Studio dubbing preview or personal voice warning |
+| `POST` | `/api/reviewer` | Managed Agents reviewer and pushback draft |
+| `POST` | `/api/voice-session` | Optional Voice Agents session bootstrap |
+| `GET/POST` | `/api/voice-runtime/*` | Server proxy so the Voice Agents key never reaches the browser |
 
 The Day 1 AWS SAM backend remains in `backend/` and `infrastructure/` for the later serverless path.
 
@@ -70,24 +94,35 @@ flowchart LR
   UI[Next.js UI] --> Analyze["/api/analyze"]
   UI --> Audio["/api/audio"]
   UI --> QA["/api/qa"]
+  UI --> Dictate["/api/dictate"]
+  UI --> Studio["/api/studio"]
+  UI --> Reviewer["/api/reviewer"]
   Analyze --> Local[PDF text + demo reports]
   Analyze --> Sarvam[Sarvam AI]
   Audio --> Sarvam
   QA --> Sarvam
+  Dictate --> Sarvam
+  Studio --> Sarvam
+  Reviewer --> Agents[Managed Agents]
   Audio --> Browser[Browser speech fallback]
 ```
 
 Public visitors stay in Demo Mode even if `SARVAM_API_KEY` is present. Live Sarvam calls require `SIGNSAFE_LIVE_PASSCODE` and an unlock through the UI, `x-signsafe-passcode`, or the HttpOnly session cookie. After unlock, the routes call:
 
-- Sarvam 105B ` /chat/completions` for analysis and answers
+- Document AI Parse for live PDF uploads, with automatic `unpdf` fallback
+- Sarvam 105B `/chat/completions` for analysis and answers
+- Token Factory `/v2/chat/completions` for the second-opinion pass
 - Sarvam Prism for clause risk scoring
+- Dictate `/v2/dictate` for verbal promises and voice questions
 - Mayura `/translate`
-- Sarvam's latest TTS model via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
-- Saaras `/speech-to-text` for voice questions
+- Sarvam TTS via `/text-to-speech`, configured with `SARVAM_TTS_MODEL` (default `bulbul:v3`), 500-character chunking, and a 90s timeout
+- Saaras `/speech-to-text` if Dictate cannot transcribe a voice question
+- Content Studio `/dubbing/jobs`, `/voices/create`, and `/voices/clone`
+- Managed Agents at `https://chat.sarvamclaw.sarvam.ai/v2/agents`
 
-Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in 10 Indian languages and English, answers Q&A, and plays audio with browser speech synthesis. It never calls Sarvam.
+Interactive Demo Mode still scans PDFs and pasted text, extracts clauses, serves pre-translated warnings in 10 Indian languages and English, answers Q&A, shows pre-computed second-opinion / Dictate / reviewer / Content Studio results, and plays audio with browser speech synthesis. It never calls Sarvam.
 
-The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls. Those counters live in the app database so they survive restarts.
+The API routes enforce raw body-size caps before JSON parsing, per-IP sliding windows, and a global daily cap of 150 live Sarvam calls. Those counters live in the app database so they survive restarts. Content Studio live dubbing is billed per second, so it uses the same passcode, rate-limit, daily-cap, and body-size guardrails.
 
 ## Repository layout
 
@@ -96,8 +131,9 @@ backend/                 Python 3.11 Lambda code
   sarvam_client.py       Sarvam SDK wrapper and language list
   handlers/              Analyze, audio, and voice Q&A Lambdas
 frontend/                Next.js App Router web app
-  src/app/api/           Analyze, audio, and Q&A routes
-  src/lib/               Samples, languages, demo reports, Sarvam client
+  src/app/api/           Analyze, audio, Q&A, Dictate, Studio, reviewer
+  src/lib/               Samples, languages, demo reports, Sarvam clients
+  src/components/        Second opinion, Dictate, Studio, reviewer panels
 infrastructure/
   template.yaml          AWS SAM template
 ```
@@ -110,7 +146,7 @@ infrastructure/
 - Python 3.11+
 - Optional: a Sarvam AI API key for live mode
 
-### Frontend (Day 2 app)
+### Frontend (web app)
 
 ```bash
 cd frontend
@@ -121,6 +157,8 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode. To enable live mode locally, set both `SARVAM_API_KEY` and `SIGNSAFE_LIVE_PASSCODE`, then unlock from the UI.
+
+Talk to SignSafe stays hidden until all four Voice Agents variables are set: `SARVAM_VOICE_WORKSPACE_KEY`, `SARVAM_VOICE_ORG_ID`, `SARVAM_VOICE_WORKSPACE_ID`, and `SARVAM_VOICE_APP_ID`.
 
 Production build:
 
@@ -142,7 +180,7 @@ python3 -m py_compile backend/sarvam_client.py backend/aws_utils.py \
 
 ### AWS SAM (optional)
 
-The template still defines API Gateway, three Lambdas, the audio SQS queue, the documents bucket, and the DynamoDB table. The Day 2 demo does not require a SAM deploy.
+The template still defines API Gateway, three Lambdas, the audio SQS queue, the documents bucket, and the DynamoDB table. The web demo does not require a SAM deploy.
 
 ```bash
 sam build -t infrastructure/template.yaml
@@ -154,7 +192,7 @@ sam build -t infrastructure/template.yaml
 | --- | --- | --- |
 | Day 1 | 25 Dec | Repository scaffold, Sarvam client, SAM template, UI shell |
 | Day 2 | 26 Dec | Working Next.js app, sample documents, risk report, 10 Indian languages + English audio, Q&A, demo mode |
-| Day 3 | 27 Dec | Deeper live Document AI parse, persistence, and longer PDF handling |
+| Day 3 | 27 Dec | Remaining Sarvam products: Document AI in the live Next.js path, Token Factory second opinion, Dictate, Content Studio, Managed Agents reviewer, env-gated Voice Agents |
 | Day 4 | 28–30 Dec | End-to-end demo in Indian languages, polish, and submission |
 
 ## License

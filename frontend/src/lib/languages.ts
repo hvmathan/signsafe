@@ -74,3 +74,17 @@ export const MAYURA_LANGUAGES = LANGUAGES.filter((item) => item.mayura).map(
 );
 
 export const TTS_LANGUAGES = LANGUAGES.filter((item) => item.tts).map((item) => item.code);
+
+/** Dictate and Dubbing use `or-IN` for Odia; the rest of SignSafe uses `od-IN`. */
+export function toDictateLanguage(code: LanguageCode): string {
+  return code === "od-IN" ? "or-IN" : code;
+}
+
+export function toDubbingLanguage(code: LanguageCode): string {
+  return code === "od-IN" ? "or-IN" : code;
+}
+
+export function fromSarvamLanguage(code: string | null | undefined): LanguageCode {
+  if (code === "or-IN") return "od-IN";
+  return isLanguageCode(code || "") ? (code as LanguageCode) : "en-IN";
+}
