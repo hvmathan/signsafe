@@ -50,7 +50,7 @@ export function clearLiveSessionCookie(): string {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
 }
 
-function cookieSessionValid(request: Request): boolean {
+export function cookieSessionValid(request: Request): boolean {
   const secret = sessionSecret();
   const raw = readCookie(request, COOKIE_NAME);
   if (!secret || !raw) return false;
@@ -70,6 +70,11 @@ export function requestHasLivePasscode(request: Request): boolean {
   const header = request.headers.get("x-signsafe-passcode");
   if (header && passcodesMatch(header, expected)) return true;
   return cookieSessionValid(request);
+}
+
+/** Status checks use the HttpOnly session cookie only, never a guessed header. */
+export function liveSessionAllowed(request: Request): boolean {
+  return sarvamKeyConfigured() && livePasscodeConfigured() && cookieSessionValid(request);
 }
 
 /** Live Sarvam calls run only when the key, passcode, and a matching unlock are all present. */
