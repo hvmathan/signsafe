@@ -95,6 +95,58 @@ try {
   });
   assert(qa.response.ok, `qa failed: ${qa.response.status}`);
   assert(qa.json.mode === "demo", `unauthenticated qa should stay in demo, got ${qa.json.mode}`);
+  assert(analyze.json.second_opinion?.agreements?.length, "demo analyze should include a second opinion");
+
+  const dictate = await request("/api/dictate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      analysis: analyze.json.analysis,
+      sample_id: "salary-kit",
+      language: "en-IN",
+      use_sample: true,
+    }),
+  });
+  assert(dictate.response.ok, `dictate failed: ${dictate.response.status}`);
+  assert(dictate.json.mode === "demo", `unauthenticated dictate should stay in demo, got ${dictate.json.mode}`);
+  assert(dictate.json.contradictions?.length, "demo dictate should flag contradictions");
+
+  const reviewer = await request("/api/reviewer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      analysis: analyze.json.analysis,
+      excerpt: analyze.json.excerpt,
+      sample_id: "salary-kit",
+      language: "en-IN",
+    }),
+  });
+  assert(reviewer.response.ok, `reviewer failed: ${reviewer.response.status}`);
+  assert(reviewer.json.mode === "demo", `unauthenticated reviewer should stay in demo, got ${reviewer.json.mode}`);
+
+  const studio = await request("/api/studio", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "dub",
+      analysis: analyze.json.analysis,
+      sample_id: "salary-kit",
+      language: "hi-IN",
+    }),
+  });
+  assert(studio.response.ok, `studio failed: ${studio.response.status}`);
+  assert(studio.json.mode === "demo", `unauthenticated studio should stay in demo, got ${studio.json.mode}`);
+  assert(studio.json.dubbed_warnings?.length === 11, "demo studio should preview 10 Indian languages + English");
+
+  const studioOversize = await request("/api/studio", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ analysis: { summary: "x".repeat(7_000_000) } }),
+  });
+  assert(
+    studioOversize.response.status === 413,
+    `studio oversized expected 413, got ${studioOversize.response.status}`,
+  );
 
   assert(
     sinkHits.length === 0,

@@ -19,6 +19,7 @@ import {
   transcribeAudio,
   translateText,
 } from "@/lib/sarvam";
+import { dictateClip } from "@/lib/sarvam-suite";
 import type { AnalysisReport, PersonaId, QaResponse, SampleId } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -86,12 +87,23 @@ export async function POST(request: Request) {
           400,
         );
       }
-      transcript = await transcribeAudio({
-        bytes,
-        filename: asTrimmedString(payload.filename, 80) || "question.webm",
-        contentType: asTrimmedString(payload.content_type, 80) || "audio/webm",
-        language,
-      });
+      try {
+        const dictated = await dictateClip({
+          bytes,
+          filename: asTrimmedString(payload.filename, 80) || "question.webm",
+          contentType: asTrimmedString(payload.content_type, 80) || "audio/webm",
+          language,
+        });
+        transcript = dictated.text || dictated.transcript;
+      } catch (error) {
+        if (error instanceof LiveCapError) throw error;
+        transcript = await transcribeAudio({
+          bytes,
+          filename: asTrimmedString(payload.filename, 80) || "question.webm",
+          contentType: asTrimmedString(payload.content_type, 80) || "audio/webm",
+          language,
+        });
+      }
     }
 
     if (!transcript) {
