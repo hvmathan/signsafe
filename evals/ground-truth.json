@@ -1,0 +1,86 @@
+{
+  "documents": [
+    {
+      "id": "salary-kit",
+      "kind": "sample",
+      "sample_id": "salary-kit",
+      "expected_verdict": "DONT_SIGN_YET",
+      "expected_hidden_inr": 1140,
+      "traps": [
+        { "id": "demat-bundle", "keywords": ["demat", "trading"] },
+        { "id": "demat-amc", "keywords": ["750", "annual maintenance", "amc"] },
+        { "id": "sms-alerts", "keywords": ["sms"] },
+        { "id": "debit-card-fee", "keywords": ["debit card", "199"] },
+        { "id": "auto-debit", "keywords": ["auto-debit", "standing instruction"] },
+        { "id": "skip-box-8", "keywords": ["demat account opening", "box-8"] },
+        { "id": "skip-box-9", "keywords": ["trading account consent", "box-9"] },
+        { "id": "skip-box-10", "keywords": ["auto-debit", "box-10"] }
+      ]
+    },
+    {
+      "id": "health-renewal",
+      "kind": "sample",
+      "sample_id": "health-renewal",
+      "expected_verdict": "DONT_SIGN_YET",
+      "expected_hidden_inr": 45000,
+      "traps": [
+        { "id": "room-rent", "keywords": ["room-rent", "room rent", "proportionate"] },
+        { "id": "copay", "keywords": ["co-pay", "copay", "20%"] },
+        { "id": "waiting-period", "keywords": ["waiting", "pre-existing", "36"] }
+      ]
+    },
+    {
+      "id": "bengaluru-rent",
+      "kind": "sample",
+      "sample_id": "bengaluru-rent",
+      "expected_verdict": "WATCH_OUT",
+      "expected_hidden_inr": 92400,
+      "traps": [
+        { "id": "escalation", "keywords": ["escalat", "10%"] },
+        { "id": "painting", "keywords": ["painting"] },
+        { "id": "notice", "keywords": ["notice"] }
+      ]
+    },
+    {
+      "id": "edge-pasted-salary",
+      "kind": "text",
+      "sample_id": "salary-kit",
+      "text_from_sample": "salary-kit",
+      "expected_verdict": "DONT_SIGN_YET",
+      "expected_hidden_inr": 1140,
+      "traps": [
+        { "id": "demat-bundle", "keywords": ["demat"] },
+        { "id": "sms-alerts", "keywords": ["sms"] }
+      ]
+    },
+    {
+      "id": "edge-heuristic-insurance",
+      "kind": "text",
+      "text": "PAGE 2 POLICY WORDING\nClause 4.2 Room-rent is limited to 1% of sum insured per day.\nClause 6.1 A compulsory co-pay of 20% applies to every claim.\nClause 7.3 Pre-existing disease waiting period is 36 months.\nSignature Box 2 — Page 2: Optional rider consent. TRAP.",
+      "expected_verdict_any": ["DONT_SIGN_YET", "WATCH_OUT"],
+      "traps": [
+        { "id": "room-rent", "keywords": ["room-rent", "room rent"] },
+        { "id": "copay", "keywords": ["co-pay", "copay"] },
+        { "id": "waiting-period", "keywords": ["waiting", "pre-existing"] }
+      ]
+    },
+    {
+      "id": "edge-safe-receipt",
+      "kind": "text",
+      "text": "Grocery receipt. Milk 2 litres. Bread 1 loaf. Total paid in cash. No contract, no signature box, no annual fee.",
+      "expected_verdict": "SAFE",
+      "expected_hidden_inr": 0,
+      "traps": [],
+      "false_alarm_if_risky": true
+    },
+    {
+      "id": "edge-lock-in-loan",
+      "kind": "text",
+      "text": "PAGE 5 LOAN TERMS\nClause 5.4 There is a lock-in period of 12 months. Foreclosure during lock-in attracts a penalty of 2% of outstanding principal.\nSignature Box 1 — Page 5: Borrower signature. MANDATORY.",
+      "expected_verdict_any": ["WATCH_OUT", "DONT_SIGN_YET"],
+      "traps": [
+        { "id": "lock-in", "keywords": ["lock-in", "lock in"] }
+      ]
+    }
+  ]
+}

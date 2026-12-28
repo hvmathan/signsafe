@@ -1,6 +1,6 @@
 import { PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { clientKey, jsonError, VOICE_SESSION_MAX_BODY_BYTES } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { fetchVoiceAgentSignedUrl, voiceAgentsConfigured } from "@/lib/sarvam-suite";
 
@@ -11,7 +11,17 @@ export async function POST(request: Request) {
     return jsonError("Talk to SignSafe is not configured on this server.", 404);
   }
 
-  const live = liveSarvamAllowed(request);
+  let payload: Record<string, unknown>;
+  try {
+    payload = await readLimitedJson(request, VOICE_SESSION_MAX_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return jsonError("Payload too large", 413);
+    }
+    return jsonError("Send JSON to start a voice walkthrough.", 400);
+  }
+
+  const live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
   const limited = await enforceRequestLimits({
     ip: clientKey(request),
     route: "voice-session",
@@ -21,20 +31,11 @@ export async function POST(request: Request) {
     return tooManyRequests(limited.retryAfter, "Too many voice-session requests. Please wait a moment.");
   }
 
-  try {
-    await readLimitedJson(request, VOICE_SESSION_MAX_BODY_BYTES);
-  } catch (error) {
-    if (error instanceof PayloadTooLargeError) {
-      return jsonError("Payload too large", 413);
-    }
-    return jsonError("Send JSON to start a voice walkthrough.", 400);
-  }
-
   if (!live) {
     return Response.json({
       mode: "demo",
       ready: true,
-      note: "Interactive Demo Mode can preview Talk to SignSafe. Unlock Live Sarvam Mode to start a real Voice Agents session.",
+      note: "Interactive Demo Mode can preview Talk to SignSafe. Turn off Demo Mode to start a real Voice Agents session.",
     });
   }
 

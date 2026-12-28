@@ -11,12 +11,13 @@ import {
   MAX_FILENAME_CHARS,
   MAX_TEXT_CHARS,
 } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { decodeBase64, extractDocumentText } from "@/lib/pdf";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { getSample } from "@/lib/samples";
 import { analyzeWithSarvam, LiveCapError, scoreClauseWithPrism, translateText } from "@/lib/sarvam";
 import { parsePdfWithDocumentAi, secondOpinionAudit } from "@/lib/sarvam-suite";
+import { buildPipeline } from "@/lib/pipeline";
 import type { AnalysisReport, AnalyzeResponse, ParseEngine } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -25,16 +26,7 @@ export const maxDuration = 120;
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
-  const live = liveSarvamAllowed(request);
-  const limited = await enforceRequestLimits({
-    ip: clientKey(request),
-    route: "analyze",
-    live,
-  });
-  if (!limited.ok) {
-    return tooManyRequests(limited.retryAfter, "Too many analysis requests. Please wait a moment.");
-  }
-
+  const startedAt = Date.now();
   let payload: Record<string, unknown>;
   try {
     payload = await readLimitedJson(request, ANALYZE_MAX_BODY_BYTES);
@@ -43,6 +35,28 @@ export async function POST(request: Request) {
       return jsonError("Payload too large", 413);
     }
     return jsonError("Send JSON with a PDF, pasted text, or a sample_id.", 400);
+  }
+
+  let live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
+  let notice: string | undefined;
+  const demoLimited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "analyze",
+    live: false,
+  });
+  if (!demoLimited.ok) {
+    return tooManyRequests(demoLimited.retryAfter, "Too many analysis requests. Please wait a moment.");
+  }
+  if (live) {
+    const liveLimited = await enforceRequestLimits({
+      ip: clientKey(request),
+      route: "analyze",
+      live: true,
+    });
+    if (!liveLimited.ok) {
+      live = false;
+      notice = "Live scan limit reached for this hour (5 live scans per IP). Showing Demo Mode.";
+    }
   }
 
   const language: LanguageCode = isLanguageCode(String(payload.language || ""))
@@ -92,7 +106,8 @@ export async function POST(request: Request) {
           parseEngine = "document-ai";
         } catch (error) {
           if (error instanceof LiveCapError) {
-            return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+            live = false;
+            notice = "Daily live Sarvam cap reached. Showing Demo Mode for this scan.";
           }
           const extracted = await extractDocumentText({
             fileBytes: bytes,
@@ -149,7 +164,9 @@ export async function POST(request: Request) {
         }
       } catch (error) {
         if (error instanceof LiveCapError) {
-          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          notice = "Daily live Sarvam cap reached. Showing Demo Mode for this scan.";
+        } else {
+          notice = "Live Sarvam analysis was unavailable, so SignSafe showed the Demo Mode report.";
         }
         analysis = local.analysis;
         mode = "demo";
@@ -174,13 +191,14 @@ export async function POST(request: Request) {
         };
       } catch (error) {
         if (error instanceof LiveCapError) {
-          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          notice = "Daily live Sarvam cap reached. Warnings stayed in the local language pack.";
         }
         localized = localizeReport(analysis, language, local.sampleId || sample?.id);
       }
     }
 
     const documentId = crypto.randomUUID();
+    const elapsed = Math.max(1, Date.now() - startedAt);
     const body: AnalyzeResponse = {
       document_id: documentId,
       status: "analyzed",
@@ -191,9 +209,18 @@ export async function POST(request: Request) {
       page_count: pageCount,
       extracted_chars: text.length,
       excerpt: text.slice(0, 4000),
+      document_text: text.slice(0, 20000),
       parse_engine: parseEngine,
       analysis,
       second_opinion: secondOpinion,
+      pipeline: buildPipeline({
+        mode,
+        parseEngine,
+        language,
+        elapsed,
+        live: mode === "live",
+      }),
+      notice,
       localized,
     };
     return Response.json(body);

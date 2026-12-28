@@ -10,7 +10,7 @@ async function proxy(request: Request, path: string[]) {
     return jsonError("Talk to SignSafe is not configured on this server.", 404);
   }
   if (!liveSarvamAllowed(request)) {
-    return jsonError("Unlock Live Sarvam Mode to start a Voice Agents session.", 403);
+    return jsonError("Live Voice Agents need a configured Sarvam key, and an unlock only if the optional passcode lock is on.", 403);
   }
   const limited = await enforceRequestLimits({
     ip: clientKey(request),

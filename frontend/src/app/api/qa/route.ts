@@ -9,7 +9,7 @@ import {
   MAX_QUESTION_CHARS,
   QA_MAX_BODY_BYTES,
 } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { decodeBase64 } from "@/lib/pdf";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import {
@@ -28,16 +28,6 @@ export const maxDuration = 90;
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
-  const live = liveSarvamAllowed(request);
-  const limited = await enforceRequestLimits({
-    ip: clientKey(request),
-    route: "qa",
-    live,
-  });
-  if (!limited.ok) {
-    return tooManyRequests(limited.retryAfter, "Too many questions. Please wait a moment.");
-  }
-
   let payload: Record<string, unknown>;
   try {
     payload = await readLimitedJson(request, QA_MAX_BODY_BYTES);
@@ -46,6 +36,16 @@ export async function POST(request: Request) {
       return jsonError("Payload too large", 413);
     }
     return jsonError("Send JSON with a question and the current analysis.", 400);
+  }
+
+  const live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
+  const limited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "qa",
+    live,
+  });
+  if (!limited.ok) {
+    return tooManyRequests(limited.retryAfter, "Too many questions. Please wait a moment.");
   }
 
   const analysis = payload.analysis as AnalysisReport | undefined;
@@ -120,7 +120,18 @@ export async function POST(request: Request) {
         mode = "live";
       } catch (error) {
         if (error instanceof LiveCapError) {
-          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          const demo = demoAnswerQuestion(transcript, analysis, language, sampleId);
+          return Response.json({
+            mode: "demo",
+            document_id: documentId,
+            transcript,
+            answer: demo.answer,
+            spoken_answer: demo.answer,
+            citations: demo.citations,
+            audio_base64: null,
+            fallback: "speechSynthesis",
+            note: "Daily live Sarvam cap reached. Showing a Demo Mode answer.",
+          });
         }
         const demo = demoAnswerQuestion(transcript, analysis, language, sampleId);
         answer = demo.answer;
@@ -138,9 +149,10 @@ export async function POST(request: Request) {
         spoken = await translateText(answer, language, "auto");
       } catch (error) {
         if (error instanceof LiveCapError) {
-          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          spoken = answer;
+        } else {
+          spoken = answer;
         }
-        spoken = answer;
       }
     }
 
@@ -155,9 +167,10 @@ export async function POST(request: Request) {
         audioBase64 = synthesized.clips[0] || null;
       } catch (error) {
         if (error instanceof LiveCapError) {
-          return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+          audioBase64 = null;
+        } else {
+          audioBase64 = null;
         }
-        audioBase64 = null;
       }
     }
 
@@ -174,7 +187,7 @@ export async function POST(request: Request) {
     return Response.json(body);
   } catch (error) {
     if (error instanceof LiveCapError) {
-      return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+      return jsonError("Daily live Sarvam cap reached. Switch to Demo Mode and try again.", 429);
     }
     const message = error instanceof Error ? error.message : "Question failed";
     return jsonError(message, 400);

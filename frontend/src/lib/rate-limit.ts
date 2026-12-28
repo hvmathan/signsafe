@@ -4,7 +4,9 @@ export const LIVE_DAILY_CAP = 150;
 export const DEMO_IP_PER_MINUTE = 20;
 export const DEMO_IP_PER_HOUR = 80;
 export const LIVE_IP_PER_MINUTE = 6;
-export const LIVE_IP_PER_HOUR = 30;
+export const LIVE_IP_PER_HOUR = 20;
+export const LIVE_SCAN_IP_PER_MINUTE = 2;
+export const LIVE_SCAN_IP_PER_HOUR = 5;
 export const UNLOCK_IP_PER_WINDOW = 5;
 export const UNLOCK_WINDOW_MS = 15 * 60 * 1000;
 
@@ -57,8 +59,9 @@ export async function enforceRequestLimits(input: {
 }): Promise<LimitResult> {
   const now = Date.now();
   await prune(now);
-  const minute = input.live ? LIVE_IP_PER_MINUTE : DEMO_IP_PER_MINUTE;
-  const hour = input.live ? LIVE_IP_PER_HOUR : DEMO_IP_PER_HOUR;
+  const scan = input.live && input.route === "analyze";
+  const minute = input.live ? (scan ? LIVE_SCAN_IP_PER_MINUTE : LIVE_IP_PER_MINUTE) : DEMO_IP_PER_MINUTE;
+  const hour = input.live ? (scan ? LIVE_SCAN_IP_PER_HOUR : LIVE_IP_PER_HOUR) : DEMO_IP_PER_HOUR;
   const prefix = `${input.live ? "live" : "demo"}:${input.route}:${input.ip}`;
 
   const perMinute = await slidingLimit(`${prefix}:m`, minute, 60_000, now);

@@ -9,6 +9,7 @@ import {
 } from "@/lib/api";
 import { SAMPLE_VOICE_NOTES } from "@/lib/demo-suite";
 import { LANGUAGES, type LanguageCode } from "@/lib/languages";
+import { isMicDenied } from "@/lib/mic";
 import type {
   AnalyzeResponse,
   DictateComparison,
@@ -32,18 +33,6 @@ async function blobToBase64(blob: Blob): Promise<string> {
     binary += String.fromCharCode(value);
   });
   return btoa(binary);
-}
-
-function isMicDenied(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const name = "name" in error ? String(error.name) : "";
-  const message = "message" in error ? String(error.message) : "";
-  return (
-    name === "NotAllowedError" ||
-    name === "PermissionDeniedError" ||
-    name === "NotFoundError" ||
-    /permission denied|not allowed|microphone/i.test(message)
-  );
 }
 
 async function recordClip(ms: number): Promise<{ blob: Blob; base64: string }> {
@@ -115,10 +104,12 @@ export function DictatePanel({
   record,
   language,
   live,
+  preferDemo,
 }: {
   record: AnalyzeResponse;
   language: LanguageCode;
   live: boolean;
+  preferDemo: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +129,7 @@ export function DictatePanel({
           audioBase64: input.audioBase64,
           contentType: input.contentType,
           filename: "promise.webm",
+          preferDemo,
           useSample: input.useSample,
         }),
       );
@@ -246,9 +238,11 @@ function CompareList({
 export function StudioPanel({
   record,
   language,
+  preferDemo,
 }: {
   record: AnalyzeResponse;
   language: LanguageCode;
+  preferDemo: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -266,6 +260,7 @@ export function StudioPanel({
           sampleId: record.sample_id,
           language,
           text: record.localized.warnings_for_speech.join(" "),
+          preferDemo,
         }),
       );
     } catch (err) {
@@ -293,6 +288,7 @@ export function StudioPanel({
         audioBase64: clip.base64,
         contentType: clip.blob.type,
         filename: "voice-sample.webm",
+        preferDemo,
       });
       setResult(studio);
       if (studio.audio_base64) {
@@ -325,6 +321,7 @@ export function StudioPanel({
       sampleId: record.sample_id,
       language,
       text: record.localized.warnings_for_speech.join(" "),
+      preferDemo,
     });
     setResult({
       ...studio,
@@ -339,7 +336,7 @@ export function StudioPanel({
       <h2 className="text-lg font-semibold">Content Studio</h2>
       <p className="mt-1 text-sm text-slate-600">
         Preview a localized contract-warning clip in 10 Indian languages and English, or record a 10–15s sample to hear
-        the warning in a familiar voice. Live dubbing and cloning stay behind the passcode because they are billed.
+        the warning in a familiar voice. Live dubbing and cloning use the daily Sarvam cap because they are billed.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <button
@@ -404,9 +401,11 @@ export function StudioPanel({
 export function ReviewerPanel({
   record,
   language,
+  preferDemo,
 }: {
   record: AnalyzeResponse;
   language: LanguageCode;
+  preferDemo: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -423,6 +422,7 @@ export function ReviewerPanel({
           excerpt: record.excerpt,
           sampleId: record.sample_id,
           language,
+          preferDemo,
         }),
       );
     } catch (err) {
@@ -496,7 +496,22 @@ export function ReviewerPanel({
   );
 }
 
-export function TalkToSignSafePanel({ live }: { live: boolean }) {
+const DEMO_VOICE_TURNS = [
+  "Judge: Which signature boxes can I skip in this salary kit?",
+  "SignSafe: Skip boxes 8, 9 and 10. Those open the demat and trading accounts and the auto-debit for the ₹750 yearly fee.",
+  "Judge: What should I tell the branch?",
+  "SignSafe: Ask them to remove pages 14–19 and open only the salary savings account.",
+];
+
+export function TalkToSignSafePanel({
+  live,
+  voiceReady,
+  preferDemo,
+}: {
+  live: boolean;
+  voiceReady: boolean;
+  preferDemo: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Idle");
   const [lines, setLines] = useState<string[]>([]);
@@ -507,12 +522,12 @@ export function TalkToSignSafePanel({ live }: { live: boolean }) {
     setBusy(true);
     setLines([]);
     try {
-      const session = await startVoiceSession();
+      const session = await startVoiceSession(preferDemo);
       if (session.mode !== "live") {
         setStatus("Demo preview");
         setLines([
           session.note ||
-            "Talk to SignSafe is ready. Unlock Live Sarvam Mode after the dashboard IDs are set to start a spoken walkthrough.",
+            "Talk to SignSafe is ready. Turn off Demo Mode after the dashboard IDs are set to start a spoken walkthrough.",
         ]);
         return;
       }
@@ -556,11 +571,32 @@ export function TalkToSignSafePanel({ live }: { live: boolean }) {
 
   return (
     <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-      <h2 className="text-lg font-semibold">Talk to SignSafe</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Talk to SignSafe (Voice Agent)</h2>
+        {!voiceReady && (
+          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-950">
+            Demo Walkthrough — set SARVAM_VOICE_* env vars for live telephony/WebRTC
+          </span>
+        )}
+      </div>
       <p className="mt-1 text-sm text-slate-600">
-        Browser voice walkthrough with Sarvam Voice Agents. This panel appears only after the dashboard IDs are set.
+        Inspect a spoken walkthrough of the risk report. Live Voice Agents stay off until the dashboard IDs are set.
       </p>
-      <form onSubmit={(event) => void startTalk(event)} className="mt-4 flex flex-wrap gap-2">
+      {!voiceReady && (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setStatus("Demo walkthrough");
+              setLines(DEMO_VOICE_TURNS);
+            }}
+            className="rounded-xl bg-ink px-4 py-2 text-sm font-semibold text-white"
+          >
+            Play demo walkthrough
+          </button>
+        </div>
+      )}
+      <form onSubmit={(event) => void startTalk(event)} className={`mt-4 flex flex-wrap gap-2 ${voiceReady ? "" : "hidden"}`}>
         <button
           type="submit"
           disabled={busy}

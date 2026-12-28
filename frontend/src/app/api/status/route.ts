@@ -18,7 +18,8 @@ export async function GET(request: Request) {
   const body: StatusResponse = {
     mode: unlocked ? "live" : "demo",
     live: unlocked,
-    live_available: sarvamKeyConfigured() && livePasscodeConfigured(),
+    live_available: sarvamKeyConfigured(),
+    passcode_required: livePasscodeConfigured(),
     tts_model: ttsModel(),
     languages: LANGUAGES.map((item) => item.code),
     voice_agents_ready: voiceAgentsConfigured(),

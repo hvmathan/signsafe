@@ -1,0 +1,15 @@
+SignSafe eval
+documents: 7
+traps detected: 20/20
+traps missed: 0
+false alarms: 0
+verdict accuracy: 7/7 (1)
+trap recall: 1
+₹ exposure mean abs error: 0 across 5 labelled documents
+salary-kit: verdict=DONT_SIGN_YET hidden=₹1140 missed=none
+health-renewal: verdict=DONT_SIGN_YET hidden=₹45000 missed=none
+bengaluru-rent: verdict=WATCH_OUT hidden=₹92400 missed=none
+edge-pasted-salary: verdict=DONT_SIGN_YET hidden=₹1140 missed=none
+edge-heuristic-insurance: verdict=DONT_SIGN_YET hidden=₹0 missed=none
+edge-safe-receipt: verdict=SAFE hidden=₹0 missed=none
+edge-lock-in-loan: verdict=WATCH_OUT hidden=₹0 missed=none

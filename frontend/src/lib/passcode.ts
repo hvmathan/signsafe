@@ -4,7 +4,8 @@ const COOKIE_NAME = "signsafe_live";
 const SESSION_MS = 12 * 60 * 60 * 1000;
 
 export function livePasscodeConfigured(): boolean {
-  return Boolean(process.env.SIGNSAFE_LIVE_PASSCODE);
+  const required = process.env.SIGNSAFE_REQUIRE_LIVE_PASSCODE;
+  return (required === "true" || required === "1") && Boolean(process.env.SIGNSAFE_LIVE_PASSCODE);
 }
 
 export function sarvamKeyConfigured(): boolean {
@@ -72,12 +73,23 @@ export function requestHasLivePasscode(request: Request): boolean {
   return cookieSessionValid(request);
 }
 
-/** Status checks use the HttpOnly session cookie only, never a guessed header. */
-export function liveSessionAllowed(request: Request): boolean {
-  return sarvamKeyConfigured() && livePasscodeConfigured() && cookieSessionValid(request);
+export function wantsDemoMode(payload: Record<string, unknown> | null | undefined): boolean {
+  return payload?.prefer_demo === true;
 }
 
-/** Live Sarvam calls run only when the key, passcode, and a matching unlock are all present. */
+/** Status checks use the HttpOnly session cookie only, never a guessed header. */
+export function liveSessionAllowed(request: Request): boolean {
+  if (!sarvamKeyConfigured()) return false;
+  if (!livePasscodeConfigured()) return true;
+  return cookieSessionValid(request);
+}
+
+/**
+ * Live Sarvam calls are open when the API key is set.
+ * SIGNSAFE_LIVE_PASSCODE locks live calls only when SIGNSAFE_REQUIRE_LIVE_PASSCODE is true.
+ */
 export function liveSarvamAllowed(request: Request): boolean {
-  return sarvamKeyConfigured() && livePasscodeConfigured() && requestHasLivePasscode(request);
+  if (!sarvamKeyConfigured()) return false;
+  if (!livePasscodeConfigured()) return true;
+  return requestHasLivePasscode(request);
 }

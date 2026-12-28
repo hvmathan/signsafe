@@ -1,0 +1,21 @@
+{
+  "documents": 7,
+  "traps_total": 20,
+  "traps_detected": 20,
+  "traps_missed": 0,
+  "false_alarms": 0,
+  "verdict_hits": 7,
+  "verdict_accuracy": 1,
+  "trap_recall": 1,
+  "rupee_cases": 5,
+  "rupee_mean_abs_error": 0,
+  "rows": [
+    "salary-kit: verdict=DONT_SIGN_YET hidden=₹1140 missed=none",
+    "health-renewal: verdict=DONT_SIGN_YET hidden=₹45000 missed=none",
+    "bengaluru-rent: verdict=WATCH_OUT hidden=₹92400 missed=none",
+    "edge-pasted-salary: verdict=DONT_SIGN_YET hidden=₹1140 missed=none",
+    "edge-heuristic-insurance: verdict=DONT_SIGN_YET hidden=₹0 missed=none",
+    "edge-safe-receipt: verdict=SAFE hidden=₹0 missed=none",
+    "edge-lock-in-loan: verdict=WATCH_OUT hidden=₹0 missed=none"
+  ]
+}

@@ -125,6 +125,15 @@ export type StudioResult = {
   note?: string;
 };
 
+export type PipelineStage = {
+  id: string;
+  name: string;
+  product: string;
+  mode: Mode | "skipped";
+  latency_ms: number;
+  detail: string;
+};
+
 export type AnalyzeResponse = {
   document_id: string;
   status: "analyzed";
@@ -135,9 +144,12 @@ export type AnalyzeResponse = {
   page_count?: number;
   extracted_chars: number;
   excerpt: string;
+  document_text: string;
   parse_engine: ParseEngine;
   analysis: AnalysisReport;
   second_opinion: SecondOpinion;
+  pipeline: PipelineStage[];
+  notice?: string;
   localized: {
     summary: string;
     warnings_for_speech: string[];
@@ -168,12 +180,14 @@ export type QaResponse = {
   citations: string[];
   audio_base64: string | null;
   fallback: "speechSynthesis" | null;
+  note?: string;
 };
 
 export type StatusResponse = {
   mode: Mode;
   live: boolean;
   live_available: boolean;
+  passcode_required: boolean;
   tts_model: string;
   languages: LanguageCode[];
   voice_agents_ready: boolean;

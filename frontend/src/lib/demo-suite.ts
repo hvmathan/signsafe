@@ -183,7 +183,7 @@ export const SAMPLE_DICTATE: Record<SampleId, DictateComparison> = {
         note: "SMS renews unless cancelled in writing, and charges can be auto-debited from salary.",
       },
     ],
-    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Unlock Live Sarvam Mode to transcribe a real voice note.",
+    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Turn off Demo Mode to transcribe a real voice note.",
   },
   "health-renewal": {
     mode: "demo",
@@ -212,7 +212,7 @@ export const SAMPLE_DICTATE: Record<SampleId, DictateComparison> = {
         note: "Pre-existing disease wait is 36 months and can restart if the sum insured increases.",
       },
     ],
-    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Unlock Live Sarvam Mode to transcribe a real voice note.",
+    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Turn off Demo Mode to transcribe a real voice note.",
   },
   "bengaluru-rent": {
     mode: "demo",
@@ -241,7 +241,7 @@ export const SAMPLE_DICTATE: Record<SampleId, DictateComparison> = {
         note: "Tenant must give 2 months; owner may terminate with 1 month.",
       },
     ],
-    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Unlock Live Sarvam Mode to transcribe a real voice note.",
+    note: "Interactive Demo Mode uses a pre-computed Dictate transcript. Turn off Demo Mode to transcribe a real voice note.",
   },
 };
 
@@ -272,7 +272,7 @@ export const SAMPLE_REVIEWERS: Record<SampleId, ReviewerResult> = {
       subject: "Please open only the salary savings account — remove demat pages",
       body: "Hello,\n\nI came to the branch to open a salary savings account for pay credit. Please remove pages 14–19 (Demat and Trading account) and the paid SMS / auto-debit consents before I sign.\n\nI will sign the savings-account terms and KYC only. I do not want a demat account, trading account, ₹750 annual maintenance charge, or monthly SMS fees.\n\nPlease confirm in writing that the salary account will be opened without these bundled products.\n\nThank you.",
     },
-    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Unlock Live Sarvam Mode to run the Managed Agents workflow.",
+    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Turn off Demo Mode to run the Managed Agents workflow.",
   },
   "health-renewal": {
     mode: "demo",
@@ -300,7 +300,7 @@ export const SAMPLE_REVIEWERS: Record<SampleId, ReviewerResult> = {
       subject: "Please confirm room-rent, co-pay and waiting-period terms before I renew",
       body: "Hello,\n\nBefore I pay the renewal premium on policy SHI/FF/2026/883201, please confirm in writing:\n1. Whether the 1% room-rent sub-limit and proportionate deduction can be waived or bought back.\n2. Whether the 20% co-pay on page 6 can be removed.\n3. That waiting-period continuity from the previous year is preserved.\n\nI will renew only after these points are confirmed.\n\nThank you.",
     },
-    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Unlock Live Sarvam Mode to run the Managed Agents workflow.",
+    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Turn off Demo Mode to run the Managed Agents workflow.",
   },
   "bengaluru-rent": {
     mode: "demo",
@@ -328,7 +328,7 @@ export const SAMPLE_REVIEWERS: Record<SampleId, ReviewerResult> = {
       subject: "Request to revise escalation, painting deduction, and notice period",
       body: "Hello,\n\nI am ready to take the Indiranagar flat, but I cannot sign the current draft. Please revise:\n1. Escalation capped at 5%, or only by mutual written agreement.\n2. Painting charges based on actual condition, not an automatic one-month deduction.\n3. Notice period of 1 month for both owner and tenant.\n\nOnce these clauses are updated, I can sign and pay the deposit.\n\nThank you.",
     },
-    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Unlock Live Sarvam Mode to run the Managed Agents workflow.",
+    note: "Interactive Demo Mode shows a pre-computed reviewer pass. Turn off Demo Mode to run the Managed Agents workflow.",
   },
 };
 
@@ -396,7 +396,7 @@ export function demoReviewer(analysis: AnalysisReport, sampleId?: SampleId): Rev
       { title: "Draft pushback", detail: "Copy the note and ask for optional fees to be removed before signing." },
     ],
     pushback_email: analysis.pushback_email,
-    note: "Interactive Demo Mode shows a local reviewer draft. Unlock Live Sarvam Mode for the Managed Agents workflow.",
+    note: "Interactive Demo Mode shows a local reviewer draft. Turn off Demo Mode for the Managed Agents workflow.",
   };
 }
 

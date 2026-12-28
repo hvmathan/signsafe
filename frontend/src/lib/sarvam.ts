@@ -20,7 +20,7 @@ async function assertLiveBudget() {
 const BASE_URL = (process.env.SARVAM_API_BASE_URL || "https://api.sarvam.ai").replace(/\/$/, "");
 
 export function isLiveMode(): boolean {
-  return Boolean(process.env.SARVAM_API_KEY && process.env.SIGNSAFE_LIVE_PASSCODE);
+  return Boolean(process.env.SARVAM_API_KEY);
 }
 
 export function ttsModel(): string {

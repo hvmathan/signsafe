@@ -59,7 +59,7 @@ try {
       "Content-Type": "application/json",
       "x-signsafe-passcode": "definitely-not-the-passcode",
     },
-    body: JSON.stringify({ sample_id: "salary-kit", language: "en-IN" }),
+    body: JSON.stringify({ sample_id: "salary-kit", language: "en-IN", prefer_demo: true }),
   });
   assert(analyze.response.ok, `analyze failed: ${analyze.response.status}`);
   assert(
@@ -75,6 +75,7 @@ try {
       language: "hi-IN",
       persona: "calm-chief",
       text: "Do not sign every box.",
+      prefer_demo: true,
     }),
   });
   assert(audio.response.ok, `audio failed: ${audio.response.status}`);
@@ -91,6 +92,7 @@ try {
       analysis: analyze.json.analysis,
       excerpt: analyze.json.excerpt,
       sample_id: "salary-kit",
+      prefer_demo: true,
     }),
   });
   assert(qa.response.ok, `qa failed: ${qa.response.status}`);
@@ -105,6 +107,7 @@ try {
       sample_id: "salary-kit",
       language: "en-IN",
       use_sample: true,
+      prefer_demo: true,
     }),
   });
   assert(dictate.response.ok, `dictate failed: ${dictate.response.status}`);
@@ -119,6 +122,7 @@ try {
       excerpt: analyze.json.excerpt,
       sample_id: "salary-kit",
       language: "en-IN",
+      prefer_demo: true,
     }),
   });
   assert(reviewer.response.ok, `reviewer failed: ${reviewer.response.status}`);
@@ -132,6 +136,7 @@ try {
       analysis: analyze.json.analysis,
       sample_id: "salary-kit",
       language: "hi-IN",
+      prefer_demo: true,
     }),
   });
   assert(studio.response.ok, `studio failed: ${studio.response.status}`);
@@ -161,7 +166,7 @@ try {
         "Content-Type": "application/json",
         "x-forwarded-for": "203.0.113.50",
       },
-      body: JSON.stringify({ sample_id: "health-renewal", language: "en-IN" }),
+      body: JSON.stringify({ sample_id: "health-renewal", language: "en-IN", prefer_demo: true }),
     });
     if (burst.response.status === 429) {
       saw429 = true;
