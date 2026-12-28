@@ -59,7 +59,7 @@ try {
       "Content-Type": "application/json",
       "x-signsafe-passcode": "definitely-not-the-passcode",
     },
-    body: JSON.stringify({ sample_id: "salary-kit", language: "en-IN", prefer_demo: true }),
+    body: JSON.stringify({ sample_id: "salary-kit", language: "en-IN" }),
   });
   assert(analyze.response.ok, `analyze failed: ${analyze.response.status}`);
   assert(
