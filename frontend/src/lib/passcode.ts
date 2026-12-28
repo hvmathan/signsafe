@@ -77,6 +77,37 @@ export function wantsDemoMode(payload: Record<string, unknown> | null | undefine
   return payload?.prefer_demo === true;
 }
 
+const VOICE_COOKIE = "signsafe_voice";
+const VOICE_SESSION_MS = 15 * 60 * 1000;
+
+function voiceSessionSecret(): string | null {
+  return process.env.SARVAM_VOICE_WORKSPACE_KEY || null;
+}
+
+export function createVoiceSessionCookie(): string | null {
+  const secret = voiceSessionSecret();
+  if (!secret) return null;
+  const expires = Date.now() + VOICE_SESSION_MS;
+  const payload = String(expires);
+  const signature = createHmac("sha256", secret).update(`voice:${payload}`).digest("hex");
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${VOICE_COOKIE}=${payload}.${signature}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(VOICE_SESSION_MS / 1000)}${secure}`;
+}
+
+export function voiceSessionValid(request: Request): boolean {
+  const secret = voiceSessionSecret();
+  const raw = readCookie(request, VOICE_COOKIE);
+  if (!secret || !raw) return false;
+  const [expires, signature] = raw.split(".");
+  if (!expires || !signature) return false;
+  if (!/^\d+$/.test(expires) || Number(expires) < Date.now()) return false;
+  const expected = createHmac("sha256", secret).update(`voice:${expires}`).digest("hex");
+  const left = Buffer.from(signature);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length) return false;
+  return timingSafeEqual(left, right);
+}
+
 /** Status checks use the HttpOnly session cookie only, never a guessed header. */
 export function liveSessionAllowed(request: Request): boolean {
   if (!sarvamKeyConfigured()) return false;

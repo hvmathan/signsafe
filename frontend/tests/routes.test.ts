@@ -46,6 +46,16 @@ test("voice agents stay inspectable in demo when env vars are unset", () => {
   assert.match(panel, /Demo Walkthrough/);
 });
 
+test("voice runtime only proxies the configured signed-URL lookup", () => {
+  const source = readFileSync(join(root, "src/app/api/voice-runtime/[...path]/route.ts"), "utf8");
+  assert.match(source, /configuredVoicePath/);
+  assert.match(source, /voiceSessionValid/);
+  assert.match(source, /allowedQuery/);
+  assert.match(source, /path\[6\] === "url"/);
+  assert.doesNotMatch(source, /path\.map\(encodeURIComponent\)/);
+  assert.doesNotMatch(source, /incoming\.searchParams\.forEach/);
+});
+
 test("backend health check uses a fixed Mumbai URL", () => {
   const source = readFileSync(join(root, "src/app/api/backend-health/route.ts"), "utf8");
   assert.match(source, /9jar5g3v43\.execute-api\.ap-south-1\.amazonaws\.com\/Prod/);

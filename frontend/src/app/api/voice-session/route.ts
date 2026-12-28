@@ -1,8 +1,8 @@
 import { PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { clientKey, jsonError, VOICE_SESSION_MAX_BODY_BYTES } from "@/lib/limits";
-import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
+import { createVoiceSessionCookie, liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
-import { fetchVoiceAgentSignedUrl, voiceAgentsConfigured } from "@/lib/sarvam-suite";
+import { voiceAgentsConfigured } from "@/lib/sarvam-suite";
 
 export const runtime = "nodejs";
 
@@ -39,18 +39,16 @@ export async function POST(request: Request) {
     });
   }
 
-  try {
-    const signed = await fetchVoiceAgentSignedUrl();
-    return Response.json({
+  const cookie = createVoiceSessionCookie();
+  if (!cookie) return jsonError("Talk to SignSafe is not configured on this server.", 404);
+  return Response.json(
+    {
       mode: "live",
       ready: true,
-      signed_url: signed.url,
       org_id: process.env.SARVAM_VOICE_ORG_ID,
       workspace_id: process.env.SARVAM_VOICE_WORKSPACE_ID,
       app_id: process.env.SARVAM_VOICE_APP_ID,
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not start Voice Agents";
-    return jsonError(message, 502);
-  }
+    },
+    { headers: { "Set-Cookie": cookie } },
+  );
 }
