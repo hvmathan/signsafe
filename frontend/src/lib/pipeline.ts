@@ -36,7 +36,7 @@ export function buildPipeline(input: {
       latency_ms: analysisMs,
       detail: demo
         ? "Demo clause extraction and risk verdict from the built-in report."
-        : "Live Sarvam 105B structured risk analysis, open to visitors with rate limits and a daily cap.",
+        : "Live Sarvam 105B structured risk analysis after passcode unlock, with rate limits and a daily cap.",
     },
     {
       id: "prism",

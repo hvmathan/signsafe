@@ -10,7 +10,7 @@
 ![CI](https://github.com/hvmathan/signsafe/actions/workflows/ci.yml/badge.svg)
 ![MIT License](https://img.shields.io/badge/License-MIT-111827)
 
-When `SARVAM_API_KEY` is set, judges and public visitors can run live Sarvam scans by default. Demo Mode stays one click away. Live calls are protected by per-IP rate limits, a 150-call daily cap, and request size caps. `SIGNSAFE_LIVE_PASSCODE` locks live calls only when `SIGNSAFE_REQUIRE_LIVE_PASSCODE=true`.
+Public visitors always get Interactive Demo Mode, with no paid Sarvam spend. Live Sarvam calls require `SIGNSAFE_LIVE_PASSCODE`, plus per-IP rate limits and a 150-call daily cap.
 
 ## Try it in 60 seconds (for judges)
 
@@ -18,11 +18,11 @@ When `SARVAM_API_KEY` is set, judges and public visitors can run live Sarvam sca
 2. Click **Judge Demo (60s)** or the **Bank Salary Account Opening Kit** sample.
 3. Read the verdict and hidden yearly cost. On a phone, the page scrolls to the Risk Report after the scan.
 4. Click a flagged clause to jump to the highlighted line in the scanned text. Tick the push-back checklist and watch **₹ Saved If You Push Back** update.
-5. Open **Under the Hood: Sarvam AI Pipeline** to see each stage, Demo vs Live, and latency in ms. Live stages run for visitors when the server key is configured.
+5. Open **Under the Hood: Sarvam AI Pipeline** to see each stage, Demo vs Live, and latency in ms. Public visitors see the Demo trace unless live mode is unlocked.
 6. Review the Token Factory second opinion, load the sample Dictate promise, play a warning in another Indian language, and copy the pushback draft.
 7. Inspect **Talk to SignSafe (Voice Agent)** in Demo Walkthrough mode, and open the **AWS Mumbai Serverless** pill for the deployed backend.
 
-Use the **Demo Mode** button for instant local samples. If the microphone is denied, Dictate falls back to the sample voice note instead of a hard error. If the daily live cap is reached, SignSafe falls back to Demo Mode and shows a notice.
+Public visitors can use the one-click samples in Demo Mode without a passcode. If the microphone is denied, Dictate falls back to the sample voice note instead of a hard error. If the daily live cap is reached, SignSafe falls back to Demo Mode and shows a notice.
 
 ## The problem
 
@@ -150,9 +150,9 @@ The web app is a Next.js App Router project. The browser talks to same-origin AP
 
 ## Known limits and security / cost controls
 
-- Live Sarvam scans are open to judges and visitors when `SARVAM_API_KEY` is configured. The UI also has a Demo Mode toggle and one-click samples.
-- `SIGNSAFE_LIVE_PASSCODE` is optional. Live calls lock only when `SIGNSAFE_REQUIRE_LIVE_PASSCODE=true` and the passcode is set. `GET /api/status` does not accept a passcode header.
-- Passcode checks, when the optional lock is on, use a timing-safe comparison. Unlock attempts are rate-limited.
+- Public visitors stay in Demo Mode even if `SARVAM_API_KEY` is present. The UI keeps one-click samples and a Demo Mode toggle after unlock.
+- Live Sarvam calls require `SIGNSAFE_LIVE_PASSCODE` and an unlock through the UI. The unlock sets an HttpOnly session cookie. `GET /api/status` and the live routes do not accept a passcode header.
+- Passcode checks use a timing-safe comparison. Unlock attempts are rate-limited.
 - Live scans are limited to 5 per hour per IP. Other live routes keep their own per-IP windows.
 - API routes enforce raw body-size caps before JSON parsing and a global daily cap of 150 live Sarvam calls. Counters live in the app database so they survive restarts.
 - If the daily cap is reached or an upstream Sarvam call fails, SignSafe falls back to Demo Mode and shows a notice.
@@ -178,7 +178,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode. Set `SARVAM_API_KEY` to open live Sarvam scans. To turn the optional lock back on, set `SIGNSAFE_REQUIRE_LIVE_PASSCODE=true` and `SIGNSAFE_LIVE_PASSCODE`.
+Open [http://localhost:3000](http://localhost:3000). Leave `SARVAM_API_KEY` empty to use Interactive Demo Mode. To enable live mode locally, set both `SARVAM_API_KEY` and `SIGNSAFE_LIVE_PASSCODE`, then unlock from the UI.
 
 ```bash
 npm run lint

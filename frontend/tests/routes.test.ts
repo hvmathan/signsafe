@@ -22,14 +22,15 @@ test("analyze route keeps demo pipeline and body limits", () => {
   assert.match(source, /buildPipeline/);
 });
 
-test("live mode opens with the API key and keeps the passcode optional", () => {
+test("live mode stays passcode gated", () => {
   const unlock = readFileSync(join(root, "src/app/api/unlock/route.ts"), "utf8");
   const passcode = readFileSync(join(root, "src/lib/passcode.ts"), "utf8");
   assert.match(unlock, /enforceUnlockLimit/);
   assert.match(passcode, /SIGNSAFE_LIVE_PASSCODE/);
   assert.match(passcode, /timingSafeEqual/);
-  assert.match(passcode, /SIGNSAFE_REQUIRE_LIVE_PASSCODE/);
-  assert.match(passcode, /if \(!livePasscodeConfigured\(\)\) return true/);
+  assert.match(passcode, /livePasscodeConfigured\(\) && requestHasLivePasscode/);
+  assert.doesNotMatch(passcode, /x-signsafe-passcode/);
+  assert.doesNotMatch(passcode, /SIGNSAFE_REQUIRE_LIVE_PASSCODE/);
 });
 
 test("daily live cap remains 150 and live scans are limited to 5 per hour", () => {

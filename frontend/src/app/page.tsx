@@ -349,13 +349,13 @@ export default function HomePage() {
       >
         <p>
           {live
-            ? "Live Sarvam Mode — judges and visitors can scan with Sarvam AI. Limit: 5 live scans per hour per visitor, 150 live calls per day."
+            ? "Live Sarvam Mode — unlocked. Limit: 5 live scans per hour, 150 live calls per day."
             : preferDemo
-              ? "Demo Mode — instant samples and local analysis. Turn Demo Mode off for live Sarvam scans."
+              ? "Demo Mode — instant samples and local analysis. Public visitors stay in Demo Mode until live mode is unlocked."
               : copy.demoBanner}
         </p>
         <AwsStatus />
-        {status?.live_available && !status.passcode_required && (
+        {status?.live && (
           <button
             type="button"
             onClick={() => setPreferDemo((value) => !value)}
@@ -364,7 +364,7 @@ export default function HomePage() {
             {preferDemo ? "Use live Sarvam" : "Demo Mode"}
           </button>
         )}
-        {status?.passcode_required && status.live_available && !status.live && (
+        {status?.live_available && !status.live && (
           <button
             type="button"
             onClick={() => setUnlockOpen((open) => !open)}
@@ -381,7 +381,7 @@ export default function HomePage() {
         >
           <p className="text-sm font-medium">Unlock Live Sarvam Mode</p>
           <p className="mt-1 text-xs text-slate-600">
-            Live Sarvam is locked on this server. Enter the optional passcode to use live calls.
+            Public visitors stay in Demo Mode. Enter the server passcode to use live Sarvam calls.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
