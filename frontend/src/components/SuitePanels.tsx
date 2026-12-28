@@ -34,7 +34,22 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
+function isMicDenied(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const name = "name" in error ? String(error.name) : "";
+  const message = "message" in error ? String(error.message) : "";
+  return (
+    name === "NotAllowedError" ||
+    name === "PermissionDeniedError" ||
+    name === "NotFoundError" ||
+    /permission denied|not allowed|microphone/i.test(message)
+  );
+}
+
 async function recordClip(ms: number): Promise<{ blob: Blob; base64: string }> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new DOMException("Microphone is unavailable.", "NotAllowedError");
+  }
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const recorder = new MediaRecorder(stream);
   const chunks: Blob[] = [];
@@ -134,15 +149,20 @@ export function DictatePanel({
   }
 
   async function recordPromise() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError("This browser cannot record audio. Use the sample voice note instead.");
-      return;
-    }
+    setError(null);
     setBusy(true);
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        await run({ useSample: true, spokenText: sample?.spoken });
+        return;
+      }
       const clip = await recordClip(8000);
       await run({ audioBase64: clip.base64, contentType: clip.blob.type });
     } catch (err) {
+      if (isMicDenied(err) || !live) {
+        await run({ useSample: true, spokenText: sample?.spoken });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not record the voice note");
       setBusy(false);
     }
@@ -256,13 +276,13 @@ export function StudioPanel({
   }
 
   async function cloneVoice() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError("This browser cannot record a voice sample.");
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        await requestDubFallback();
+        return;
+      }
       const clip = await recordClip(12000);
       const studio = await runContentStudio({
         action: "clone",
@@ -280,10 +300,36 @@ export function StudioPanel({
         await audio.play();
       }
     } catch (err) {
+      if (isMicDenied(err)) {
+        try {
+          await requestDubFallback();
+        } catch (fallbackError) {
+          setError(
+            fallbackError instanceof Error
+              ? fallbackError.message
+              : "Could not prepare the demo warning preview",
+          );
+        }
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not clone the voice sample");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function requestDubFallback() {
+    const studio = await runContentStudio({
+      action: "dub",
+      analysis: record.analysis,
+      sampleId: record.sample_id,
+      language,
+      text: record.localized.warnings_for_speech.join(" "),
+    });
+    setResult({
+      ...studio,
+      note: studio.note || "Microphone access was unavailable, so SignSafe used the demo warning preview.",
+    });
   }
 
   const selected = result?.dubbed_warnings.find((item) => item.language === previewLang);

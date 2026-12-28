@@ -66,6 +66,12 @@ export async function enforceRequestLimits(input: {
   return slidingLimit(`${prefix}:h`, hour, 60 * 60_000, now);
 }
 
+export async function enforceStatusLimit(ip: string): Promise<LimitResult> {
+  const now = Date.now();
+  await prune(now);
+  return slidingLimit(`status:${ip}`, 30, 60_000, now);
+}
+
 export async function enforceUnlockLimit(ip: string): Promise<LimitResult> {
   const now = Date.now();
   await prune(now);

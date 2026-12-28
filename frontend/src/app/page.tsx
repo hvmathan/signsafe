@@ -68,7 +68,7 @@ async function playBase64Clips(clips: string[], mimeType: string) {
 
 export default function HomePage() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [language, setLanguage] = useState<LanguageCode>("hi-IN");
+  const [language, setLanguage] = useState<LanguageCode>("en-IN");
   const [persona, setPersona] = useState<PersonaId>("strict-parent");
   const [file, setFile] = useState<File | null>(null);
   const [pasted, setPasted] = useState("");
@@ -86,6 +86,7 @@ export default function HomePage() {
   const [unlockError, setUnlockError] = useState<string | null>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const reportRef = useRef<HTMLElement | null>(null);
 
   const copy = getUiCopy(language);
   const live = status?.live ?? false;
@@ -125,6 +126,11 @@ export default function HomePage() {
   useEffect(() => {
     if (answer) answerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [answer]);
+
+  useEffect(() => {
+    if (!record) return;
+    reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [record]);
 
   async function runAnalyze(input: { file?: File | null; text?: string; sampleId?: SampleId }) {
     setBusy(true);
@@ -457,7 +463,11 @@ export default function HomePage() {
         </form>
 
         <div className="space-y-6">
-          <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
+          <section
+            ref={reportRef}
+            id="risk-report"
+            className="scroll-mt-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold">Risk report</h2>
               <span className="text-xs uppercase tracking-wide text-slate-500">
