@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { AwsStatus } from "@/components/AwsStatus";
+import { JudgeTour, JUDGE_TOUR_STEPS } from "@/components/JudgeTour";
+import { ReportWorkbench } from "@/components/ReportWorkbench";
 import {
   DictatePanel,
   ReviewerPanel,
@@ -11,6 +14,7 @@ import {
 import { analyzeDocument, askQuestion, generateAudio, getStatus, unlockLiveMode } from "@/lib/api";
 import { getUiCopy, localizeReport } from "@/lib/demo-i18n";
 import { LANGUAGES, type LanguageCode } from "@/lib/languages";
+import { DEFAULT_LANGUAGE } from "@/lib/mic";
 import { PERSONAS } from "@/lib/personas";
 import { SAMPLE_DOCUMENTS } from "@/lib/samples";
 import type {
@@ -31,19 +35,6 @@ function verdictClass(verdict?: Verdict) {
   if (verdict === "SAFE") return "bg-emerald-600 text-white";
   if (verdict === "WATCH_OUT") return "bg-amber-500 text-ink";
   return "bg-red-700 text-white";
-}
-
-function severityClass(risk?: string) {
-  switch ((risk || "").toLowerCase()) {
-    case "critical":
-      return "bg-red-100 text-red-800";
-    case "high":
-      return "bg-orange-100 text-orange-900";
-    case "medium":
-      return "bg-amber-100 text-amber-900";
-    default:
-      return "bg-emerald-100 text-emerald-800";
-  }
 }
 
 function speakInBrowser(text: string, language: LanguageCode) {
@@ -68,7 +59,7 @@ async function playBase64Clips(clips: string[], mimeType: string) {
 
 export default function HomePage() {
   const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [language, setLanguage] = useState<LanguageCode>("en-IN");
+  const [language, setLanguage] = useState<LanguageCode>(DEFAULT_LANGUAGE);
   const [persona, setPersona] = useState<PersonaId>("strict-parent");
   const [file, setFile] = useState<File | null>(null);
   const [pasted, setPasted] = useState("");
@@ -84,12 +75,14 @@ export default function HomePage() {
   const [unlockOpen, setUnlockOpen] = useState(false);
   const [passcode, setPasscode] = useState("");
   const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [tourStep, setTourStep] = useState<number | null>(null);
+  const [preferDemo, setPreferDemo] = useState(false);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const reportRef = useRef<HTMLElement | null>(null);
 
   const copy = getUiCopy(language);
-  const live = status?.live ?? false;
+  const live = Boolean(status?.live) && !preferDemo;
   const answerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -100,17 +93,13 @@ export default function HomePage() {
           mode: "demo",
           live: false,
           live_available: false,
+          passcode_required: false,
           tts_model: "bulbul:v3",
           languages: LANGUAGES.map((item) => item.code),
           voice_agents_ready: false,
         }),
       );
   }, []);
-
-  const skippable = useMemo(
-    () => (record?.analysis.signature_boxes || []).filter((box) => box.can_skip),
-    [record],
-  );
 
   useEffect(() => {
     setRecord((current) => {
@@ -143,6 +132,7 @@ export default function HomePage() {
         text: input.text,
         sampleId: input.sampleId,
         language,
+        preferDemo,
       });
       setRecord(result);
     } catch (err) {
@@ -176,6 +166,7 @@ export default function HomePage() {
         language,
         persona,
         text: record.localized.warnings_for_speech.join(" "),
+        preferDemo,
       });
       if (audio.audio_clips.length && audio.mime_type) {
         await playBase64Clips(audio.audio_clips, audio.mime_type);
@@ -205,6 +196,7 @@ export default function HomePage() {
         analysis: record.analysis,
         excerpt: record.excerpt,
         sampleId: record.sample_id,
+        preferDemo,
       });
       setAnswer(result.answer);
       setCitations(result.citations);
@@ -281,6 +273,7 @@ export default function HomePage() {
           analysis: record.analysis,
           excerpt: record.excerpt,
           sampleId: record.sample_id,
+          preferDemo,
         });
         setQuestion(result.transcript);
         setAnswer(result.answer);
@@ -307,6 +300,33 @@ export default function HomePage() {
     window.setTimeout(() => setCopied(false), 1600);
   }
 
+  async function startJudgeTour() {
+    setTourStep(0);
+    await runAnalyze({ sampleId: "salary-kit" });
+  }
+
+  async function advanceJudgeTour() {
+    const next = (tourStep ?? 0) + 1;
+    if (next >= JUDGE_TOUR_STEPS) {
+      setTourStep(null);
+      return;
+    }
+    setTourStep(next);
+    const targets = [
+      "risk-report",
+      "risk-report",
+      "savings-counter",
+      "second-opinion",
+      "dictate-panel",
+      "spoken-warning",
+      "pushback-draft",
+    ];
+    if (next === 5) setLanguage("ta-IN");
+    window.setTimeout(() => {
+      document.getElementById(targets[next])?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  }
+
   async function onUnlock(event: FormEvent) {
     event.preventDefault();
     setUnlockError(null);
@@ -327,8 +347,24 @@ export default function HomePage() {
           live ? "bg-leaf/10 text-leaf" : "bg-saffron/15 text-amber-950"
         }`}
       >
-        <p>{live ? copy.liveBanner : copy.demoBanner}</p>
-        {status?.live_available && !live && (
+        <p>
+          {live
+            ? "Live Sarvam Mode — judges and visitors can scan with Sarvam AI. Limit: 5 live scans per hour per visitor, 150 live calls per day."
+            : preferDemo
+              ? "Demo Mode — instant samples and local analysis. Turn Demo Mode off for live Sarvam scans."
+              : copy.demoBanner}
+        </p>
+        <AwsStatus />
+        {status?.live_available && !status.passcode_required && (
+          <button
+            type="button"
+            onClick={() => setPreferDemo((value) => !value)}
+            className="rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white"
+          >
+            {preferDemo ? "Use live Sarvam" : "Demo Mode"}
+          </button>
+        )}
+        {status?.passcode_required && status.live_available && !status.live && (
           <button
             type="button"
             onClick={() => setUnlockOpen((open) => !open)}
@@ -345,7 +381,7 @@ export default function HomePage() {
         >
           <p className="text-sm font-medium">Unlock Live Sarvam Mode</p>
           <p className="mt-1 text-xs text-slate-600">
-            Public visitors stay in Demo Mode. Enter the server passcode to use live Sarvam calls.
+            Live Sarvam is locked on this server. Enter the optional passcode to use live calls.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <input
@@ -380,11 +416,20 @@ export default function HomePage() {
             in 10 Indian languages and English.
           </p>
         </div>
-        {record && (
-          <div className={`rounded-full px-5 py-2 text-sm font-bold tracking-wide ${verdictClass(record.analysis.verdict)}`}>
-            {verdictLabel(record.analysis.verdict)}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void startJudgeTour()}
+            className="rounded-full bg-saffron px-4 py-2 text-sm font-semibold text-white"
+          >
+            Judge Demo (60s)
+          </button>
+          {record && (
+            <div className={`rounded-full px-5 py-2 text-sm font-bold tracking-wide ${verdictClass(record.analysis.verdict)}`}>
+              {verdictLabel(record.analysis.verdict)}
+            </div>
+          )}
+        </div>
       </header>
 
       <section className="mb-6 grid gap-3 md:grid-cols-3">
@@ -494,88 +539,61 @@ export default function HomePage() {
                 </div>
                 <p className="mt-4 text-sm leading-6 text-slate-700">{record.localized.summary}</p>
                 <p className="mt-2 text-xs text-slate-500">{record.analysis.hidden_cost_note}</p>
+                {record.notice && (
+                  <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{record.notice}</p>
+                )}
 
-                <div className="mt-6 grid gap-4 md:grid-cols-2">
-                  <ReportList
-                    title="Hidden fees"
-                    items={record.analysis.hidden_fees.map(
-                      (fee) =>
-                        `${fee.name} — ${fee.amount}${fee.page ? ` · p.${fee.page}` : ""}. ${fee.why_it_matters}`,
-                    )}
-                  />
-                  <ReportList
-                    title="Bundled products"
-                    items={record.analysis.bundled_products.map(
-                      (product) => `${product.name}. ${product.opt_out}`,
-                    )}
-                  />
-                </div>
-
-                <div className="mt-6">
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    Clause-by-clause
-                  </h3>
-                  <ul className="mt-3 space-y-3">
-                    {record.analysis.risky_clauses.map((clause) => (
-                      <li key={clause.id} className="rounded-2xl bg-paper px-4 py-3 text-sm">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium">{clause.title}</span>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${severityClass(clause.risk)}`}>
-                            {clause.risk}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs font-medium text-leaf">{clause.citation}</p>
-                        <p className="mt-1 leading-6 text-slate-700">{clause.text}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-6">
-                  <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-                    Signature-box checklist
-                  </h3>
-                  <ul className="mt-3 space-y-2">
-                    {record.analysis.signature_boxes.map((box) => (
-                      <li
-                        key={box.id}
-                        className="flex flex-col gap-1 rounded-2xl border border-stone-200 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            {box.label} · page {box.page}
-                          </p>
-                          <p className="text-slate-600">{box.warning}</p>
-                        </div>
-                        <span
-                          className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${
-                            box.action === "SKIP" ? "bg-red-100 text-red-800" : "bg-emerald-100 text-emerald-800"
-                          }`}
-                        >
-                          {box.action}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {skippable.length > 0 && (
-                    <p className="mt-3 text-sm text-leaf">
-                      {skippable.length} signature box{skippable.length === 1 ? "" : "es"} can be skipped or questioned.
-                    </p>
-                  )}
-                </div>
+                <ReportWorkbench
+                  key={record.document_id}
+                  report={record.analysis}
+                  documentText={record.document_text || record.excerpt}
+                  pipeline={record.pipeline || []}
+                />
               </>
             )}
           </section>
 
-          {record && <SecondOpinionPanel key={`opinion-${record.document_id}`} record={record} />}
           {record && (
-            <DictatePanel key={`dictate-${record.document_id}`} record={record} language={language} live={live} />
+            <div id="second-opinion">
+              <SecondOpinionPanel key={`opinion-${record.document_id}`} record={record} />
+            </div>
           )}
-          {record && <StudioPanel key={`studio-${record.document_id}`} record={record} language={language} />}
-          {record && <ReviewerPanel key={`reviewer-${record.document_id}`} record={record} language={language} />}
-          {status?.voice_agents_ready && <TalkToSignSafePanel live={live} />}
+          {record && (
+            <div id="dictate-panel">
+              <DictatePanel
+                key={`dictate-${record.document_id}`}
+                record={record}
+                language={language}
+                live={live}
+                preferDemo={preferDemo}
+              />
+            </div>
+          )}
+          {record && (
+            <StudioPanel
+              key={`studio-${record.document_id}`}
+              record={record}
+              language={language}
+              preferDemo={preferDemo}
+            />
+          )}
+          {record && (
+            <div id="reviewer-panel">
+              <ReviewerPanel
+                key={`reviewer-${record.document_id}`}
+                record={record}
+                language={language}
+                preferDemo={preferDemo}
+              />
+            </div>
+          )}
+          <TalkToSignSafePanel
+            live={live}
+            voiceReady={Boolean(status?.voice_agents_ready)}
+            preferDemo={preferDemo}
+          />
 
-          <section className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
+          <section id="spoken-warning" className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
             <h2 className="text-lg font-semibold">Spoken warning</h2>
             <p className="mt-1 text-sm text-slate-600">
               10 Indian languages + English.
@@ -672,7 +690,7 @@ export default function HomePage() {
               </div>
             )}
             {record && (
-              <div className="mt-5 rounded-2xl border border-stone-200 px-4 py-3">
+              <div id="pushback-draft" className="mt-5 rounded-2xl border border-stone-200 px-4 py-3">
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Draft pushback email / message
@@ -697,22 +715,13 @@ export default function HomePage() {
           </section>
         </div>
       </section>
+      {tourStep !== null && (
+        <JudgeTour
+          step={tourStep}
+          onClose={() => setTourStep(null)}
+          onNext={() => void advanceJudgeTour()}
+        />
+      )}
     </main>
-  );
-}
-
-function ReportList({ title, items }: { title: string; items: string[] }) {
-  return (
-    <div>
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h3>
-      <ul className="mt-3 space-y-2 text-sm text-slate-700">
-        {items.length === 0 && <li>None flagged yet.</li>}
-        {items.map((item) => (
-          <li key={item} className="rounded-xl bg-paper px-3 py-2">
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

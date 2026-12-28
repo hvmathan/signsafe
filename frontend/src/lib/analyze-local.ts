@@ -11,7 +11,7 @@ const FEE_PATTERNS: { re: RegExp; name: string; risk: Severity }[] = [
   { re: /escalat/i, name: "Automatic escalation", risk: "high" },
   { re: /painting/i, name: "Painting deduction", risk: "high" },
   { re: /demat|trading account/i, name: "Bundled demat / trading account", risk: "critical" },
-  { re: /lock-?in/i, name: "Lock-in penalty", risk: "medium" },
+  { re: /lock-?in/i, name: "Lock-in penalty", risk: "high" },
   { re: /auto-?debit|standing instruction/i, name: "Auto-debit of charges", risk: "high" },
 ];
 

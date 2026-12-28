@@ -40,6 +40,7 @@ export async function analyzeDocument(input: {
   text?: string;
   sampleId?: SampleId;
   language: LanguageCode;
+  preferDemo?: boolean;
 }): Promise<AnalyzeResponse> {
   let file_base64: string | undefined;
   if (input.file) {
@@ -63,6 +64,7 @@ export async function analyzeDocument(input: {
       text: input.text,
       sample_id: input.sampleId,
       language: input.language,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<AnalyzeResponse>(response);
@@ -74,6 +76,7 @@ export async function generateAudio(input: {
   sampleId?: SampleId;
   language: LanguageCode;
   persona: PersonaId;
+  preferDemo?: boolean;
 }): Promise<AudioResponse> {
   const response = await fetch("/api/audio", {
     method: "POST",
@@ -85,6 +88,7 @@ export async function generateAudio(input: {
       sample_id: input.sampleId,
       language: input.language,
       persona: input.persona,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<AudioResponse>(response);
@@ -101,6 +105,7 @@ export async function askQuestion(input: {
   analysis: AnalysisReport;
   excerpt: string;
   sampleId?: string;
+  preferDemo?: boolean;
 }): Promise<QaResponse> {
   const response = await fetch("/api/qa", {
     method: "POST",
@@ -118,6 +123,7 @@ export async function askQuestion(input: {
       excerpt: input.excerpt,
       sample_id: input.sampleId,
       speak_answer: true,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<QaResponse>(response);
@@ -132,6 +138,7 @@ export async function compareVerbalPromise(input: {
   contentType?: string;
   filename?: string;
   useSample?: boolean;
+  preferDemo?: boolean;
 }): Promise<DictateComparison> {
   const response = await fetch("/api/dictate", {
     method: "POST",
@@ -146,6 +153,7 @@ export async function compareVerbalPromise(input: {
       content_type: input.contentType,
       filename: input.filename,
       use_sample: input.useSample,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<DictateComparison>(response);
@@ -156,6 +164,7 @@ export async function runReviewer(input: {
   excerpt: string;
   sampleId?: SampleId;
   language: LanguageCode;
+  preferDemo?: boolean;
 }): Promise<ReviewerResult> {
   const response = await fetch("/api/reviewer", {
     method: "POST",
@@ -166,6 +175,7 @@ export async function runReviewer(input: {
       excerpt: input.excerpt,
       sample_id: input.sampleId,
       language: input.language,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<ReviewerResult>(response);
@@ -180,6 +190,7 @@ export async function runContentStudio(input: {
   audioBase64?: string;
   contentType?: string;
   filename?: string;
+  preferDemo?: boolean;
 }): Promise<StudioResult> {
   const response = await fetch("/api/studio", {
     method: "POST",
@@ -194,12 +205,13 @@ export async function runContentStudio(input: {
       audio_base64: input.audioBase64,
       content_type: input.contentType,
       filename: input.filename,
+      prefer_demo: Boolean(input.preferDemo),
     }),
   });
   return parseJson<StudioResult>(response);
 }
 
-export async function startVoiceSession(): Promise<{
+export async function startVoiceSession(preferDemo = false): Promise<{
   mode: "demo" | "live";
   ready: boolean;
   signed_url?: string;
@@ -212,7 +224,7 @@ export async function startVoiceSession(): Promise<{
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ start: true }),
+    body: JSON.stringify({ start: true, prefer_demo: preferDemo }),
   });
   return parseJson(response);
 }

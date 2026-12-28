@@ -1,0 +1,10 @@
+{
+  "name": "signsafe",
+  "private": true,
+  "scripts": {
+    "eval": "npm --prefix frontend run eval",
+    "test": "npm --prefix frontend test",
+    "lint": "npm --prefix frontend run lint",
+    "build": "npm --prefix frontend run build"
+  }
+}

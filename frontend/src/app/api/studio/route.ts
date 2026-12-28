@@ -8,7 +8,7 @@ import {
   MAX_TTS_CHARS,
   STUDIO_MAX_BODY_BYTES,
 } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { decodeBase64 } from "@/lib/pdf";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { LiveCapError, synthesizeSpeech } from "@/lib/sarvam";
@@ -27,16 +27,6 @@ export const maxDuration = 90;
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
-  const live = liveSarvamAllowed(request);
-  const limited = await enforceRequestLimits({
-    ip: clientKey(request),
-    route: "studio",
-    live,
-  });
-  if (!limited.ok) {
-    return tooManyRequests(limited.retryAfter, "Too many Content Studio requests. Please wait a moment.");
-  }
-
   let payload: Record<string, unknown>;
   try {
     payload = await readLimitedJson(request, STUDIO_MAX_BODY_BYTES);
@@ -45,6 +35,16 @@ export async function POST(request: Request) {
       return jsonError("Payload too large", 413);
     }
     return jsonError("Send JSON with an analysis and a studio action.", 400);
+  }
+
+  const live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
+  const limited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "studio",
+    live,
+  });
+  if (!limited.ok) {
+    return tooManyRequests(limited.retryAfter, "Too many Content Studio requests. Please wait a moment.");
   }
 
   const analysis = payload.analysis as AnalysisReport | undefined;
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   if (!live) {
     return Response.json(
       demoBody(
-        "Interactive Demo Mode previews localized warnings with the browser voice. Unlock Live Sarvam Mode for Content Studio dubbing and voice cloning.",
+        "Interactive Demo Mode previews localized warnings with the browser voice. Turn off Demo Mode for live Content Studio dubbing and voice cloning.",
       ),
     );
   }
@@ -158,7 +158,9 @@ export async function POST(request: Request) {
     return Response.json(body);
   } catch (error) {
     if (error instanceof LiveCapError) {
-      return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+      return Response.json(
+        demoBody("Daily live Sarvam cap reached. Showing the Demo Mode Content Studio preview."),
+      );
     }
     return Response.json(
       demoBody(

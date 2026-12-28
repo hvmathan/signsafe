@@ -8,7 +8,7 @@ import {
   MAX_DICTATE_BYTES,
   MAX_PROMISE_CHARS,
 } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { decodeBase64 } from "@/lib/pdf";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { LiveCapError } from "@/lib/sarvam";
@@ -21,16 +21,6 @@ export const maxDuration = 90;
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
-  const live = liveSarvamAllowed(request);
-  const limited = await enforceRequestLimits({
-    ip: clientKey(request),
-    route: "dictate",
-    live,
-  });
-  if (!limited.ok) {
-    return tooManyRequests(limited.retryAfter, "Too many Dictate requests. Please wait a moment.");
-  }
-
   let payload: Record<string, unknown>;
   try {
     payload = await readLimitedJson(request, DICTATE_MAX_BODY_BYTES);
@@ -39,6 +29,16 @@ export async function POST(request: Request) {
       return jsonError("Payload too large", 413);
     }
     return jsonError("Send JSON with the analysis and a voice note or sample promise.", 400);
+  }
+
+  const live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
+  const limited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "dictate",
+    live,
+  });
+  if (!limited.ok) {
+    return tooManyRequests(limited.retryAfter, "Too many Dictate requests. Please wait a moment.");
   }
 
   const analysis = payload.analysis as AnalysisReport | undefined;
@@ -92,7 +92,11 @@ export async function POST(request: Request) {
       return Response.json(result);
     } catch (error) {
       if (error instanceof LiveCapError) {
-        return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+        const fallback: DictateComparison = {
+          ...demoDictateComparison(analysis, sampleId, spoken || undefined),
+          note: "Daily live Sarvam cap reached. Showing the Demo Mode promise check.",
+        };
+        return Response.json(fallback);
       }
       const fallback: DictateComparison = {
         ...demoDictateComparison(analysis, sampleId, spoken || undefined),

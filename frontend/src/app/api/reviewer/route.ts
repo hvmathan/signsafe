@@ -2,7 +2,7 @@ import { PayloadTooLargeError, readLimitedJson } from "@/lib/body";
 import { demoReviewer } from "@/lib/demo-suite";
 import { isLanguageCode, type LanguageCode } from "@/lib/languages";
 import { clientKey, jsonError, MAX_EXCERPT_CHARS, REVIEWER_MAX_BODY_BYTES } from "@/lib/limits";
-import { liveSarvamAllowed } from "@/lib/passcode";
+import { liveSarvamAllowed, wantsDemoMode } from "@/lib/passcode";
 import { enforceRequestLimits, tooManyRequests } from "@/lib/rate-limit";
 import { LiveCapError } from "@/lib/sarvam";
 import { runManagedReviewer } from "@/lib/sarvam-suite";
@@ -14,16 +14,6 @@ export const maxDuration = 90;
 const SAMPLE_IDS = new Set(["salary-kit", "health-renewal", "bengaluru-rent"]);
 
 export async function POST(request: Request) {
-  const live = liveSarvamAllowed(request);
-  const limited = await enforceRequestLimits({
-    ip: clientKey(request),
-    route: "reviewer",
-    live,
-  });
-  if (!limited.ok) {
-    return tooManyRequests(limited.retryAfter, "Too many reviewer requests. Please wait a moment.");
-  }
-
   let payload: Record<string, unknown>;
   try {
     payload = await readLimitedJson(request, REVIEWER_MAX_BODY_BYTES);
@@ -32,6 +22,16 @@ export async function POST(request: Request) {
       return jsonError("Payload too large", 413);
     }
     return jsonError("Send JSON with the current analysis.", 400);
+  }
+
+  const live = liveSarvamAllowed(request) && !wantsDemoMode(payload);
+  const limited = await enforceRequestLimits({
+    ip: clientKey(request),
+    route: "reviewer",
+    live,
+  });
+  if (!limited.ok) {
+    return tooManyRequests(limited.retryAfter, "Too many reviewer requests. Please wait a moment.");
   }
 
   const analysis = payload.analysis as AnalysisReport | undefined;
@@ -56,7 +56,10 @@ export async function POST(request: Request) {
     return Response.json(result);
   } catch (error) {
     if (error instanceof LiveCapError) {
-      return tooManyRequests(error.retryAfter, "Daily live Sarvam cap reached.");
+      return Response.json({
+        ...demoReviewer(analysis, sampleId),
+        note: "Daily live Sarvam cap reached. Showing the Demo Mode reviewer draft.",
+      });
     }
     const fallback: ReviewerResult = {
       ...demoReviewer(analysis, sampleId),
